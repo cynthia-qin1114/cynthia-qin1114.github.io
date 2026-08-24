@@ -62,12 +62,79 @@ class OcrService {
     }
 
     try {
-      const result = await this.worker.recognize(image);
+      // 预处理：放大 + 灰度 + 对比度增强，显著提升手机截图的中文识别率。
+      // 纯前端处理，图片不上传，符合本地隐私原则。
+      const preprocessed = await this.preprocess(image);
+      const result = await this.worker.recognize(preprocessed);
       return result.data.text;
     } catch (error) {
       console.error('OCR recognition failed:', error);
       throw new Error(`OCR识别失败: ${(error as Error).message}`);
     }
+  }
+
+  /**
+   * 图像预处理：放大 2x + 灰度 + 对比度增强。
+   * 手机截图分辨率低、字号小、彩色背景，是 Tesseract 最弱场景；
+   * 放大与对比度增强可明显改善汉字清晰度与间隔识别。
+   */
+  private async preprocess(image: string | File | Blob): Promise<HTMLCanvasElement> {
+    const img = await this.loadImage(image);
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(img.naturalWidth * scale, 4000);
+    canvas.height = Math.min(img.naturalHeight * scale, 4000);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return this.fallbackCanvas(img);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    try {
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+      const contrast = 1.35;
+      const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+      for (let i = 0; i < data.length; i += 4) {
+        const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        let v = factor * (gray - 128) + 128;
+        v = v < 0 ? 0 : v > 255 ? 255 : v;
+        data[i] = data[i + 1] = data[i + 2] = v;
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } catch {
+      /* 跨域/安全限制时退回原图绘制（不影响后续识别） */
+    }
+    return canvas;
+  }
+
+  private fallbackCanvas(img: HTMLImageElement): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || 800;
+    canvas.height = img.naturalHeight || 600;
+    canvas.getContext('2d')?.drawImage(img, 0, 0);
+    return canvas;
+  }
+
+  private loadImage(image: string | File | Blob): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const revoke = (url?: string) => {
+        if (url) URL.revokeObjectURL(url);
+      };
+      img.onerror = () => {
+        revoke(img.src.startsWith('blob:') ? img.src : undefined);
+        reject(new Error('图片加载失败'));
+      };
+      if (typeof image === 'string') {
+        img.onload = () => resolve(img);
+        img.src = image;
+      } else {
+        const url = URL.createObjectURL(image);
+        img.onload = () => {
+          revoke(url);
+          resolve(img);
+        };
+        img.src = url;
+      }
+    });
   }
 
   /**

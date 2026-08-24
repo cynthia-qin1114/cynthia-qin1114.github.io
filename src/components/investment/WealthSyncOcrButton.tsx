@@ -8,6 +8,9 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import CircularProgress from '@mui/material/CircularProgress';
 import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CloseIcon from '@mui/icons-material/Close';
 import SyncAltIcon from '@mui/icons-material/SyncAlt';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -89,6 +92,7 @@ const WealthSyncOcrButton: React.FC<WealthSyncOcrButtonProps> = ({ accounts, onR
   const [ocrType, setOcrType] = useState<WealthSyncOcrType | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rawOcr, setRawOcr] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -131,6 +135,7 @@ const WealthSyncOcrButton: React.FC<WealthSyncOcrButtonProps> = ({ accounts, onR
     setError(null);
     try {
       const text = await ocrService.recognize(file);
+      setRawOcr(text);
       const account = selectedAccount;
       // 用户字典（来自本地持仓）：OCR 抓不到基金代码时用来补码
       const userFundEntries = getUserFundEntries();
@@ -400,8 +405,29 @@ const WealthSyncOcrButton: React.FC<WealthSyncOcrButtonProps> = ({ accounts, onR
           <Button onClick={reset} disabled={loading}>
             取消
           </Button>
-        </DialogActions>
-      </Dialog>
+      </DialogActions>
+    </Dialog>
+
+      {rawOcr && (
+        <Box sx={{ mt: 1, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+            <Typography variant="caption" color="text.secondary">
+              OCR 原始文本（调试用 · 不上传）
+            </Typography>
+            <Box>
+              <IconButton size="small" onClick={() => navigator.clipboard?.writeText(rawOcr)} title="复制">
+                <ContentCopyIcon fontSize="small" />
+              </IconButton>
+              <IconButton size="small" onClick={() => setRawOcr(null)} title="关闭">
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          </Box>
+          <Box component="pre" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: 11, maxHeight: 160, overflow: 'auto', m: 0, fontFamily: 'monospace' }}>
+            {rawOcr}
+          </Box>
+        </Box>
+      )}
     </Box>
   );
 };
