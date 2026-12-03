@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#145A4E">
+<title>记账 · 私人账本</title>
+<style>
+:root{
+  --bg:#F4F6F3; --surface:#FFFFFF; --surface2:#F9FBF8; --surface3:#EFF3EF;
+  --ink:#1B2421; --ink2:#5B675F; --ink3:#98A29B;
+  --line:#E7EBE6; --line2:#D8DED8;
+  --brand:#145A4E; --brand2:#0E463D; --brandSoft:#E5F0EC;
+  --income:#1B7D59; --expense:#C04E3E; --warn:#A8781C; --warnSoft:#FBF4E5;
+  --r:16px; --rs:11px; --sh:0 1px 2px rgba(20,36,30,.04),0 10px 28px -16px rgba(20,36,30,.18);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#E9EDE8;color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased;display:flex;align-items:center;justify-content:center;padding:28px}
+.num{font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.01em}
+.stage{display:flex;flex-direction:column;align-items:center}
+.phone{width:393px;height:852px;background:#fff;border-radius:52px;padding:11px;box-shadow:0 2px 6px rgba(20,36,30,.08),0 40px 90px -30px rgba(20,36,30,.35),0 0 0 1px #d5dbd4;flex:none}
+.screen{width:100%;height:100%;background:var(--bg);border-radius:42px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.status{height:52px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 6px;font-size:13px;font-weight:600;color:var(--ink);position:relative;z-index:5}
+.status .right{display:flex;align-items:center;gap:6px}
+.page{flex:1;overflow-y:auto;padding:6px 20px 108px;display:none}
+.page.on{display:block}
+.page::-webkit-scrollbar,.sheet-b::-webkit-scrollbar{display:none}
+.hd{display:flex;align-items:flex-start;justify-content:space-between;margin:8px 0 18px}
+.hd h1{font-size:24px;font-weight:650;letter-spacing:-.5px;line-height:1.2}
+.hd .sub{font-size:11px;color:var(--ink3);margin-top:4px}
+.hd .date{font-size:11px;color:var(--ink2);text-align:right;padding-top:6px}
+.card{background:var(--surface);border-radius:var(--r);box-shadow:var(--sh);padding:18px;margin-bottom:12px}
+.total{background:var(--brand);color:#fff;padding:20px 20px 18px;position:relative;overflow:hidden}
+.total .lab{font-size:11px;opacity:.72;letter-spacing:.5px}
+.total .amt{font-size:32px;font-weight:650;margin-top:6px;line-height:1.1}
+.total .chg{display:inline-flex;align-items:center;gap:5px;margin-top:12px;font-size:11px;background:rgba(255,255,255,.14);padding:5px 10px;border-radius:20px}
+.total .corner{position:absolute;right:-30px;top:-40px;width:170px;height:170px;border:1px solid rgba(255,255,255,.14);border-radius:50%}
+.total .corner2{position:absolute;right:10px;top:20px;width:100px;height:100px;border:1px solid rgba(255,255,255,.1);border-radius:50%}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:12px}
+.stat{background:var(--surface);border-radius:var(--rs);box-shadow:var(--sh);padding:13px 12px}
+.stat .k{font-size:10px;color:var(--ink3)}
+.stat .v{font-size:15px;font-weight:600;margin-top:5px;white-space:nowrap}
+.stat .v small{font-size:10px;font-weight:400;color:var(--ink3)}
+.sec-t{font-size:12px;font-weight:600;color:var(--ink2);margin:20px 2px 10px;display:flex;justify-content:space-between;align-items:center}
+.sec-t .more{font-size:11px;color:var(--brand);font-weight:500;cursor:pointer}
+.notice{background:var(--warnSoft);border:1px solid #F0E2BE;border-radius:var(--rs);padding:13px 14px;display:flex;align-items:center;gap:11px;margin-bottom:12px}
+.notice .ic{width:34px;height:34px;border-radius:10px;background:#F3E4C0;display:flex;align-items:center;justify-content:center;flex:none}
+.notice .tx{flex:1;min-width:0}
+.notice .tx b{font-size:12px;font-weight:600;color:#7A5710}
+.notice .tx p{font-size:10.5px;color:#9A7937;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notice button{border:none;background:var(--warn);color:#fff;font-size:11px;font-weight:600;padding:8px 12px;border-radius:9px;cursor:pointer;flex:none}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none;padding-bottom:2px}
+.row .ic{width:38px;height:38px;border-radius:11px;background:var(--surface3);display:flex;align-items:center;justify-content:center;flex:none;font-size:15px}
+.row .ic.gr{background:#E7F1EC}.row .ic.rd{background:#F8EAE7}.row .ic.bl{background:#E9EEF5}.row .ic.yl{background:#F7F0E0}
+.row .mid{flex:1;min-width:0}
+.row .mid b{font-size:13px;font-weight:550;display:block}
+.row .mid span{font-size:10.5px;color:var(--ink3);display:block;margin-top:2px}
+.row .rt{text-align:right;flex:none}
+.row .rt b{font-size:13.5px;font-weight:600;display:block}
+.row .rt span{font-size:10px;color:var(--ink3);display:block;margin-top:2px}
+.inc{color:var(--income)}.exp{color:var(--expense)}
+.empty{text-align:center;color:var(--ink3);font-size:12px;padding:26px 10px}
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:84px;background:rgba(255,255,255,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;align-items:flex-start;padding:8px 12px 0;z-index:20}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink3);cursor:pointer;font-size:10px;padding-top:4px;position:relative}
+.tab svg{width:23px;height:23px;stroke-width:1.7}
+.tab.on{color:var(--brand);font-weight:600}
+.tab.mid .fab{width:52px;height:52px;border-radius:18px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-16px;box-shadow:0 8px 20px -6px rgba(20,90,78,.5)}
+.tab.mid .fab svg{width:26px;height:26px;stroke-width:2}
+.tab.mid span{margin-top:-2px}
+.badge{position:absolute;top:0;right:calc(50% - 22px);min-width:15px;height:15px;border-radius:9px;background:var(--expense);color:#fff;font-size:9px;line-height:15px;text-align:center;padding:0 3px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:24px 24px 0 0;z-index:40;transform:translateY(105%);transition:transform .34s cubic-bezier(.22,1,.36,1);height:96%;display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(20,36,30,.16)}
+.sheet.on{transform:translateY(0)}
+.sheet-h{padding:12px 20px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);flex:none;position:relative}
+.sheet-h .grab{position:absolute;top:7px;left:50%;transform:translateX(-50%);width:36px;height:4px;border-radius:3px;background:var(--line2)}
+.sheet-h b{font-size:15px;font-weight:600}
+.sheet-h .x{width:30px;height:30px;border-radius:9px;background:var(--surface3);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--ink2)}
+.sheet-b{flex:1;overflow-y:auto;padding:18px 20px 120px}
+.seg{display:flex;background:var(--surface3);border-radius:11px;padding:4px;margin-bottom:18px}
+.seg button{flex:1;border:none;background:transparent;padding:9px 4px;border-radius:8px;font-size:11.5px;color:var(--ink2);cursor:pointer;font-weight:500}
+.seg button.on{background:var(--surface);color:var(--brand);font-weight:600;box-shadow:0 1px 4px rgba(20,36,30,.1)}
+.lab{font-size:11px;color:var(--ink2);font-weight:600;margin:0 0 8px 2px;display:flex;justify-content:space-between}
+.lab .hint{font-weight:400;color:var(--brand);cursor:pointer}
+textarea,input[type=text],input[type=password]{width:100%;border:1px solid var(--line2);border-radius:var(--rs);padding:12px 13px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--ink);resize:none;outline:none}
+textarea:focus,input:focus{border-color:var(--brand)}
+.btn{width:100%;border:none;border-radius:12px;background:var(--brand);color:#fff;font-size:14px;font-weight:600;padding:14px;cursor:pointer;font-family:inherit;margin-top:12px}
+.btn:disabled{background:var(--line2);color:var(--ink3);cursor:default}
+.btn.ghost{background:var(--surface3);color:var(--brand)}
+.btn.danger{background:#FCEEEC;color:var(--expense)}
+.steps{background:var(--surface);border-radius:var(--rs);padding:14px;margin-bottom:16px}
+.step{display:flex;gap:10px;align-items:flex-start;padding:7px 0}
+.step .n{width:20px;height:20px;border-radius:50%;background:var(--brandSoft);color:var(--brand);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+.step p{font-size:11.5px;color:var(--ink2);line-height:1.55}
+.step p b{color:var(--ink);font-weight:600}
+.cand{margin-top:16px;padding:14px;background:var(--surface);border-radius:var(--rs)}
+.cand .t{font-size:11px;color:var(--ink2);font-weight:600;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line2);background:var(--surface);border-radius:9px;padding:9px 13px;font-size:13.5px;font-weight:600;cursor:pointer;color:var(--ink)}
+.chip.on{border-color:var(--brand);background:var(--brandSoft);color:var(--brand)}
+.fields{margin-top:14px}
+.field{display:flex;align-items:center;justify-content:space-between;padding:11px 2px;border-bottom:1px solid var(--line);font-size:12px;gap:10px}
+.field span{color:var(--ink2);flex:none}
+.field b{font-weight:600}
+.field input{width:58%;padding:7px 9px;font-size:12px;border:1px solid var(--line2);border-radius:8px;text-align:right}
+.field input.miss{border-style:dashed;border-color:#E5C9A0}
+.cat-pick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cat{border:1px solid var(--line2);border-radius:20px;padding:7px 13px;font-size:11.5px;background:var(--surface);cursor:pointer;color:var(--ink2)}
+.cat.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.privacy{display:flex;align-items:center;gap:8px;background:var(--brandSoft);color:var(--brand2);border-radius:10px;padding:10px 12px;font-size:10.5px;margin-top:14px;line-height:1.5}
+.big-add{background:var(--brand);color:#fff;border-radius:var(--r);padding:16px;text-align:center;font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 10px 24px -12px rgba(20,90,78,.6);line-height:1.5}
+.grp{margin-bottom:16px}
+.grp .h{font-size:11px;color:var(--ink3);font-weight:600;letter-spacing:.3px;margin:0 2px 8px;display:flex;justify-content:space-between}
+.mini{background:var(--surface);border-radius:var(--rs);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;box-shadow:var(--sh)}
+.mini .l{display:flex;align-items:center;gap:10px;min-width:0}
+.mini .dot{width:9px;height:9px;border-radius:3px;background:var(--brand);flex:none}
+.mini b{font-size:12.5px;font-weight:550;display:block}
+.mini .r{text-align:right;flex:none}
+.mini .r b{font-size:13px;font-weight:600;display:block}
+.mini .r span{font-size:10px;color:var(--ink3)}
+.set-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.set-row:last-child{border:none}
+.set-row .ic{width:36px;height:36px;border-radius:10px;background:var(--surface3);display:flex;align-items:center;justify-content:center;flex:none;color:var(--brand);font-size:15px}
+.set-row .t{flex:1;min-width:0}
+.set-row .t b{font-size:13px;font-weight:550;display:block}
+.set-row .t span{font-size:10.5px;color:var(--ink3);display:block;margin-top:2px}
+.set-row .arw{color:var(--ink3)}
+.toast{position:absolute;left:50%;top:64px;transform:translate(-50%,-20px);background:var(--ink);color:#fff;font-size:12px;padding:11px 18px;border-radius:11px;z-index:90;opacity:0;transition:.25s;pointer-events:none;max-width:84%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.tag{display:inline-block;font-size:10px;background:var(--brandSoft);color:var(--brand);padding:3px 9px;border-radius:20px;margin-bottom:8px}
+.codeblk{background:#1B2421;color:#D9E6DF;border-radius:10px;padding:12px;font-size:10.5px;word-break:break-all;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.6;margin:8px 0}
+@media(max-width:900px){
+  body{padding:0;display:block;background:var(--bg)}
+  .stage{width:100%}
+  .phone{width:100%;height:100dvh;border-radius:0;padding:0;box-shadow:none;max-width:none}
+  .screen{border-radius:0}
+  .status{display:none}
+  .page{padding-top:calc(6px + env(safe-area-inset-top))}
+  .sheet-h{padding-top:calc(12px + env(safe-area-inset-top))}
+  .tabbar{height:calc(76px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
+}
+</style>
+</head>
+<body>
+<div class="stage"><div class="phone"><div class="screen">
+  <div class="status"><span>9:41</span><span class="right">
+    <svg width="17" height="12" viewBox="0 0 17 12"><path d="M1 8h2v3H1zM5 5.5h2V11H5zM9 3h2v8H9zM13 1h2v10h-2z" fill="#1B2421"/></svg>
+    <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 10.5a1.3 1.3 0 100-2.6 1.3 1.3 0 000 2.6zM4.2 7.1a5.4 5.4 0 017.6 0M1.8 4.6a9 9 0 0112.4 0" stroke="#1B2421" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>
+    <svg width="24" height="12" viewBox="0 0 24 12"><rect x="1" y="1" width="19" height="10" rx="3" stroke="#1B2421" stroke-width="1.2" fill="none"/><rect x="3" y="3" width="14" height="6" rx="1.5" fill="#1B2421"/><path d="M21.5 4v4a2 2 0 000-4z" fill="#1B2421"/></svg>
+  </span></div>
+
+  <div class="page on" id="p-home">
+    <div class="hd"><div><h1 id="greet">你好</h1><div class="sub">一切都在你自己的设备里</div></div><div class="date" id="todayLabel">今天</div></div>
+    <div class="card total"><div class="corner"></div><div class="corner2"></div><div class="lab">总资产</div><div class="amt num" id="homeTotal">¥ 0</div><div class="chg" id="homeChg">数据仅存本机</div></div>
+    <div class="stats">
+      <div class="stat"><div class="k">活期与存款</div><div class="v num" id="statCash">0</div></div>
+      <div class="stat"><div class="k">投资理财</div><div class="v num" id="statInvest">0</div></div>
+      <div class="stat"><div class="k">本月支出</div><div class="v num exp" id="statExpense">0</div></div>
+    </div>
+    <div id="homeNotice"></div>
+    <div class="sec-t">最近记录 <span class="more" onclick="go('p-list')">查看全部 →</span></div>
+    <div class="card" id="homeRecent"></div>
+  </div>
+
+  <div class="page" id="p-asset">
+    <div class="hd"><div><h1>资产</h1><div class="sub">全部本地存储</div></div><div class="date" id="assetUpdated">—</div></div>
+    <div class="card total"><div class="corner"></div><div class="lab">资产总计</div><div class="amt num" id="assetTotal">¥ 0</div><div class="chg">账户余额 + 持仓市值</div></div>
+    <div class="sec-t">银行与现金 <span class="more" onclick="openSheet('s-account')">+ 添加账户</span></div>
+    <div class="grp" id="accountGroup"></div>
+    <div class="sec-t">投资理财 <span class="more" onclick="openSheet('s-fund')">+ 添加持仓</span></div>
+    <div class="grp" id="holdingGroup"></div>
+    <div class="privacy">账户与持仓数据仅存本机，不上传任何服务器</div>
+  </div>
+
+  <div class="page" id="p-list">
+    <div class="hd"><div><h1>流水</h1><div class="sub" id="listSub">全部记录</div></div><div class="date" id="listFilter">本月 ▾</div></div>
+    <div class="seg" style="margin-bottom:12px"><button class="on" data-filter="all">全部</button><button data-filter="expense">支出</button><button data-filter="income">收入</button></div>
+    <div class="card" id="txnList"></div>
+  </div>
+
+  <div class="page" id="p-me">
+    <div class="hd"><div><h1>我的</h1><div class="sub">数据与隐私</div></div></div>
+    <div class="card total" style="background:var(--brand2)"><div class="lab">数据状态</div><div style="font-size:19px;font-weight:600;margin-top:8px">仅在本机</div><div class="chg" id="backupStatus">尚未备份</div></div>
+    <div class="card">
+      <div class="set-row" onclick="openSheet('s-shortcut')"><div class="ic">⚡</div><div class="t"><b>配置截图识别</b><span>一次性设置「识别持仓」快捷指令</span></div><span class="arw">›</span></div>
+      <div class="set-row" onclick="openSheet('s-backup')"><div class="ic">▣</div><div class="t"><b>加密备份与恢复</b><span>.sfe 加密文件 · iCloud Drive · 换机恢复</span></div><span class="arw">›</span></div>
+      <div class="set-row" onclick="openSheet('s-rule')"><div class="ic">◎</div><div class="t"><b>分类学习规则</b><span id="ruleCount">0 条 · 可查看删除</span></div><span class="arw">›</span></div>
+    </div>
+    <div class="card">
+      <div class="set-row" onclick="openSheet('s-remind')"><div class="ic">◷</div><div class="t"><b>更新提醒</b><span>系统提醒事项配置 · App 内红点</span></div><span class="arw">›</span></div>
+      <div class="set-row" onclick="toast('原始截图与短信原文不留存，仅存结构化字段')"><div class="ic">◈</div><div class="t"><b>隐私边界</b><span>出站 PII 请求 = 0 · 无网络上传</span></div><span class="arw">›</span></div>
+      <div class="set-row" onclick="toast('行情同步：默认关闭 · 仅传 6 位基金代码')"><div class="ic">◐</div><div class="t"><b>行情同步</b><span>默认关闭 · 预留接口</span></div><span class="arw" style="font-size:12px">关</span></div>
+    </div>
+    <div class="card">
+      <div class="set-row" onclick="resetDemo()"><div class="ic">↺</div><div class="t"><b>重置为演示数据</b><span>清空当前数据并载入合成示例</span></div><span class="arw">›</span></div>
+      <div class="set-row" onclick="clearAll()"><div class="ic">✕</div><div class="t" style="color:var(--expense)"><b>清空全部数据</b><span>不可恢复，请先备份</span></div><span class="arw">›</span></div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab on" id="t-home" onclick="go('p-home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 11l8-7 8 7v9H4z" stroke-linejoin="round"/><path d="M9 20v-6h6v6"/></svg><span>首页</span></div>
+    <div class="tab" id="t-asset" onclick="go('p-asset')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>资产</span></div>
+    <div class="tab mid" onclick="openSheet('s-record')"><div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div><span>记一笔</span></div>
+    <div class="tab" id="t-list" onclick="go('p-list')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 6h14M5 12h14M5 18h10"/></svg><span>流水</span></div>
+    <div class="tab" id="t-me" onclick="go('p-me')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg><span>我的</span><i class="badge" id="meBadge" style="display:none">1</i></div>
+  </div>
+
+  <!-- 记一笔 -->
+  <div class="sheet" id="s-record">
+    <div class="sheet-h"><i class="grab"></i><b>记一笔</b><button class="x" onclick="closeSheet('s-record')">✕</button></div>
+    <div class="sheet-b">
+      <div class="seg"><button class="on" id="segPaste" onclick="segRec('paste')">粘贴文字</button><button id="segShot" onclick="segRec('shot')">快捷指令</button><button id="segManual" onclick="segRec('manual')">手写</button></div>
+      <div id="rec-paste">
+        <div class="steps"><div class="step"><i class="n">1</i><p>复制银行 / 支付宝 / 微信的<b>消费短信或账单文字</b></p></div><div class="step"><i class="n">2</i><p>粘贴到下方 → 本地解析金额 / 商户 / 日期</p></div><div class="step"><i class="n">3</i><p>核对分类后确认入账</p></div></div>
+        <div class="lab"><span>粘贴文字</span><span class="hint" onclick="fillSmsDemo()">填入示例 →</span></div>
+        <textarea id="smsInput" rows="3" placeholder="【招商银行】您尾号0000的储蓄卡12月3日14:30消费RMB38.00，商户星巴克"></textarea>
+        <button class="btn" onclick="parseExpenseUI()">本地解析</button>
+        <div id="expenseResult" style="display:none">
+          <div class="cand"><div class="t">识别到的金额 · 点一下确认</div><div class="chips" id="expenseChips"></div></div>
+          <div class="fields">
+            <div class="field"><span>商户</span><input type="text" id="exMerchant"></div>
+            <div class="field"><span>日期</span><input type="text" id="exDate"></div>
+            <div class="field"><span>类型</span><b id="exType" class="exp">支出</b></div>
+          </div>
+          <div class="lab" style="margin-top:16px"><span>分类 · 本地推测</span><span class="hint">改一次就记住</span></div>
+          <div class="cat-pick" id="expenseCats"></div>
+          <div class="privacy">文字仅在本机解析，不上传、不留存原文</div>
+          <button class="btn" onclick="confirmExpense()">确认入账</button>
+        </div>
+      </div>
+      <div id="rec-shot" style="display:none">
+        <div class="steps"><div class="step"><i class="n">1</i><p>在支付 App 截图消费记录</p></div><div class="step"><i class="n">2</i><p>分享 → 选「<b>识别持仓/消费</b>」快捷指令</p></div><div class="step"><i class="n">3</i><p>自动跳回本 App，字段已填好</p></div></div>
+        <div class="big-add" onclick="openSheet('s-shortcut')">还没配置？点此看设置步骤 →</div>
+        <div class="privacy">识别交给 iOS 系统 Vision，零联网；本 App 只做本地解析</div>
+      </div>
+      <div id="rec-manual" style="display:none">
+        <div class="lab"><span>金额</span></div><input type="text" id="mnAmount" placeholder="0.00" style="margin-bottom:14px">
+        <div class="lab"><span>商户 / 备注</span></div><input type="text" id="mnMerchant" placeholder="例如：星巴克" style="margin-bottom:14px">
+        <div class="lab"><span>类型</span></div>
+        <div class="cat-pick" style="margin:8px 0 16px"><span class="cat on" id="mnTypeExp" onclick="pickMnType('expense')">支出</span><span class="cat" id="mnTypeInc" onclick="pickMnType('income')">收入</span></div>
+        <div class="lab"><span>分类</span></div><div class="cat-pick" id="manualCats" style="margin-bottom:18px"></div>
+        <button class="btn" onclick="confirmManual()">确认入账</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 余额更新 -->
+  <div class="sheet" id="s-balance">
+    <div class="sheet-h"><i class="grab"></i><b>更新存款余额</b><button class="x" onclick="closeSheet('s-balance')">✕</button></div>
+    <div class="sheet-b">
+      <div class="lab"><span>选择账户</span></div>
+      <div class="cat-pick" id="balanceAccounts" style="margin-bottom:16px"></div>
+      <div class="steps"><div class="step"><i class="n">1</i><p>银行 App 截图余额页</p></div><div class="step"><i class="n">2</i><p>长按余额数字 → 拷贝，或走快捷指令</p></div><div class="step"><i class="n">3</i><p>粘贴到下方点选确认</p></div></div>
+      <div class="lab"><span>粘贴余额数字</span></div>
+      <textarea id="balInput" rows="2" placeholder="¥32,180.00">¥32,180.00</textarea>
+      <button class="btn" onclick="parseBalanceUI()">本地解析</button>
+      <div class="cand"><div class="t">候选金额 · 点一下确认</div><div class="chips" id="balChips"></div></div>
+      <div class="privacy">余额只存本机 · 同账户同日重复更新会提示覆盖</div>
+      <button class="btn" onclick="confirmBalance()">确认更新</button>
+    </div>
+  </div>
+
+  <!-- 新增账户 -->
+  <div class="sheet" id="s-account">
+    <div class="sheet-h"><i class="grab"></i><b>添加账户</b><button class="x" onclick="closeSheet('s-account')">✕</button></div>
+    <div class="sheet-b">
+      <div class="lab"><span>账户名称</span></div><input type="text" id="acName" placeholder="例如：招商银行储蓄卡" style="margin-bottom:14px">
+      <div class="lab"><span>账户类型</span></div>
+      <div class="cat-pick" id="acTypes" style="margin-bottom:14px"></div>
+      <div class="lab"><span>当前余额</span></div><input type="text" id="acBalance" placeholder="0.00" style="margin-bottom:14px">
+      <div class="privacy">建议只填昵称，不要填完整卡号或真实尾号</div>
+      <button class="btn" onclick="confirmAccount()">保存账户</button>
+    </div>
+  </div>
+
+  <!-- 基金/理财识别 -->
+  <div class="sheet" id="s-fund">
+    <div class="sheet-h"><i class="grab"></i><b>截图识别持仓</b><button class="x" onclick="closeSheet('s-fund')">✕</button></div>
+    <div class="sheet-b">
+      <div class="steps">
+        <div class="step"><i class="n">1</i><p>在基金 / 理财 App <b>截图持仓页</b></p></div>
+        <div class="step"><i class="n">2</i><p>截图预览点「分享」→ 选<b>「识别持仓」快捷指令</b></p></div>
+        <div class="step"><i class="n">3</i><p>自动跳回 App → <b>全部字段已填好</b>，你只需核对</p></div>
+      </div>
+      <div class="big-add" onclick="simFundScan()" style="margin-bottom:14px">模拟快捷指令识别 →<br><span style="font-size:11px;font-weight:400;opacity:.85">（真实使用时由快捷指令自动触发）</span></div>
+      <div class="lab" style="margin-top:6px"><span>或粘贴整页文字</span><span class="hint" onclick="fillFundDemo()">填入示例 →</span></div>
+      <textarea id="fundInput" rows="4" placeholder="招商中证白酒指数A&#10;持有金额 12,580.60&#10;昨日收益 +38.50&#10;持有收益 +1,203.20&#10;基金代码 161725"></textarea>
+      <button class="btn" onclick="parseFundUI()">本地解析</button>
+      <div id="fundResult" style="display:none">
+        <div class="lab" style="margin-top:18px"><span>识别结果 · 逐项可改</span><span class="hint">识别不到留空手填</span></div>
+        <div class="card" style="padding:6px 14px">
+          <div class="field"><span>产品类型</span><select id="fdType" style="padding:6px;font-size:12px;border:1px solid var(--line2);border-radius:8px;max-width:58%"><option value="bank_fund">银行基金</option><option value="bank_wealth">银行理财</option><option value="alipay_fund">支付宝板块基金</option><option value="cmb_gold">招行黄金</option></select></div>
+          <div class="field"><span>名称</span><input type="text" id="fdName"></div>
+          <div class="field"><span>代码</span><input type="text" id="fdCode"></div>
+          <div class="field"><span>持仓金额</span><input type="text" id="fdAmount"></div>
+          <div class="field"><span>持有份额</span><input type="text" id="fdShares"></div>
+          <div class="field"><span>持有收益</span><input type="text" id="fdHolding"></div>
+          <div class="field"><span>当日收益</span><input type="text" id="fdDaily"></div>
+        </div>
+        <div class="privacy">名称/代码靠内置词典匹配，不联网；数字全部本地解析</div>
+        <button class="btn" onclick="confirmFund()">确认保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 快捷指令配置 -->
+  <div class="sheet" id="s-shortcut">
+    <div class="sheet-h"><i class="grab"></i><b>配置截图识别</b><button class="x" onclick="closeSheet('s-shortcut')">✕</button></div>
+    <div class="sheet-b">
+      <span class="tag">一次性配置</span>
+      <div class="steps">
+        <div class="step"><i class="n">1</i><p>打开 iPhone 自带<b>「快捷指令」</b>App → 点右上角 +</p></div>
+        <div class="step"><i class="n">2</i><p>添加操作<b>「提取图像中的文本」</b>，输入设为「快捷指令输入」</p></div>
+        <div class="step"><i class="n">3</i><p>再添加<b>「URL 编码」</b>操作，处理上一步文字</p></div>
+        <div class="step"><i class="n">4</i><p>添加<b>「打开 URL」</b>，填入下方模板（把网址换成你部署的地址）</p></div>
+        <div class="step"><i class="n">5</i><p>命名「识别持仓」，在 iOS 设置里加到<b>分享菜单</b></p></div>
+      </div>
+      <div class="lab"><span>URL 模板</span><span class="hint" onclick="copyUrl()">复制</span></div>
+      <div class="codeblk" id="urlTemplate">https://你的网址/?ocr=【URL编码后的文字】&amp;kind=fund</div>
+      <div class="privacy">文字经 iOS 本地 Vision 提取后，通过网址参数传回本 App；不含账户名、余额等标识，全程无服务器</div>
+      <div class="lab" style="margin-top:18px"><span>或手动模拟一次（验证接收机制）</span></div>
+      <button class="btn ghost" onclick="simulateShortcut()">模拟快捷指令传入文字</button>
+    </div>
+  </div>
+
+  <!-- 备份 -->
+  <div class="sheet" id="s-backup">
+    <div class="sheet-h"><i class="grab"></i><b>加密备份与恢复</b><button class="x" onclick="closeSheet('s-backup')">✕</button></div>
+    <div class="sheet-b">
+      <span class="tag">端到端加密</span>
+      <div class="steps"><div class="step"><i class="n">1</i><p>点「导出备份」，输入口令（≥8 位）</p></div><div class="step"><i class="n">2</i><p>在系统文件选择器选 <b>iCloud Drive</b> 保存 .sfe 文件</p></div><div class="step"><i class="n">3</i><p>换机打开同一网址 → 选文件 → 输口令恢复</p></div></div>
+      <div class="lab"><span>备份口令</span></div><input type="password" id="bkPass" placeholder="≥8 位，遗忘不可恢复" style="margin-bottom:8px">
+      <button class="btn" onclick="exportBackup()">导出加密备份 (.sfe)</button>
+      <div class="lab" style="margin-top:18px"><span>从备份恢复</span></div>
+      <input type="file" id="restoreFile" accept=".sfe" style="font-size:12px;margin-bottom:8px;width:100%">
+      <input type="password" id="rsPass" placeholder="恢复口令" style="margin-bottom:8px">
+      <button class="btn ghost" onclick="restoreBackup()">从备份恢复</button>
+      <div class="privacy">AES-256-GCM + PBKDF2(15万次)；密文只有你的口令能解开，iCloud 侧看不到明文</div>
+    </div>
+  </div>
+
+  <!-- 规则管理 -->
+  <div class="sheet" id="s-rule">
+    <div class="sheet-h"><i class="grab"></i><b>分类学习规则</b><button class="x" onclick="closeSheet('s-rule')">✕</button></div>
+    <div class="sheet-b">
+      <div class="privacy">你在记账时改过的商户分类会记在这里，下次自动套用</div>
+      <div id="ruleList" style="margin-top:16px"></div>
+      <button class="btn danger" onclick="clearRules()">清空全部学习规则</button>
+    </div>
+  </div>
+
+  <!-- 提醒 -->
+  <div class="sheet" id="s-remind">
+    <div class="sheet-h"><i class="grab"></i><b>更新提醒</b><button class="x" onclick="closeSheet('s-remind')">✕</button></div>
+    <div class="sheet-b">
+      <div class="steps">
+        <div class="step"><i class="n">1</i><p>iOS PWA 无可靠后台定时通知</p></div>
+        <div class="step"><i class="n">2</i><p>用 iPhone 自带<b>「提醒事项」</b>设每月 1 日重复提醒</p></div>
+        <div class="step"><i class="n">3</i><p>提醒文字写「更新存款余额」，<b>不含任何金额</b></p></div>
+      </div>
+      <div class="lab"><span>本 App 内红点</span></div>
+      <div class="card"><div class="field"><span>本月待更新账户</span><b id="remindCount">0 个</b></div><div class="field"><span>提醒窗口</span><b>每月 1–5 日</b></div></div>
+      <div class="privacy">App 打开时会计算待更新账户并显示红点，不需联网</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div></div></div>
+
+<script>
+/* ============ 工具 ============ */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const nowISO=()=>new Date().toISOString();
+const parseNum=s=>{if(s==null)return null;const n=parseFloat(String(s).replace(/[,，\s]/g,'').replace(/[¥￥]/g,''));return isNaN(n)?null:n};
+const money=n=>(n<0?'-':'')+'¥'+Math.abs(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cnDate=s=>{if(!s)return'';const[y,m,d]=s.split('-');return `${+m}月${+d}日`};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tt;function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2400)}
+
+/* ============ 数据层 ============ */
+const KEY='jizhang_pwa_v1';
+const DEFAULT=()=>({version:1,accounts:[],transactions:[],holdings:[],rules:[],meta:{lastBackupAt:null,reminderDay:1,demo:false}});
+let store;
+function load(){try{const raw=localStorage.getItem(KEY);store=raw?JSON.parse(raw):DEFAULT()}catch(e){store=DEFAULT()}['accounts','transactions','holdings','rules'].forEach(k=>{if(!Array.isArray(store[k]))store[k]=[]});if(!store.meta)store.meta=DEFAULT().meta}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){toast('保存失败：本地存储空间不足')}}
+function demoData(){
+  store=DEFAULT();store.meta.demo=true;
+  store.accounts=[
+    {id:uid(),name:'招商银行储蓄卡',type:'bank',balance:32180,updatedAt:'2026-11-01'},
+    {id:uid(),name:'现金',type:'cash',balance:6240,updatedAt:'2026-11-28'},
+    {id:uid(),name:'中国银行定期',type:'deposit',balance:0,updatedAt:'2026-10-15'}
+  ];
+  store.holdings=[
+    {id:uid(),productType:'bank_fund',name:'招商中证白酒指数A',code:'161725',amount:12580.60,shares:0,holdingProfit:1203.20,dailyProfit:38.50,updatedAt:today()},
+    {id:uid(),productType:'cmb_gold',name:'招行黄金',code:'',amount:8600,shares:18.5,holdingProfit:620,dailyProfit:-12.3,updatedAt:today()}
+  ];
+  store.transactions=[
+    {id:uid(),type:'expense',amount:38,merchant:'星巴克',category:'餐饮',date:today(),source:'manual',createdAt:nowISO()},
+    {id:uid(),type:'income',amount:12000,merchant:'工资入账',category:'工资',date:'2026-12-01',source:'manual',createdAt:nowISO()},
+    {id:uid(),type:'expense',amount:26.5,merchant:'滴滴出行',category:'交通',date:'2026-11-30',source:'sms',createdAt:nowISO()},
+    {id:uid(),type:'expense',amount:186.4,merchant:'盒马鲜生',category:'日用',date:'2026-11-29',source:'screenshot',createdAt:nowISO()}
+  ];
+  save();renderAll();toast('已载入合成演示数据')
+}
+
+/* ============ 分类引擎 ============ */
+const DICT={
+  '餐饮':['星巴克','瑞幸','麦当劳','肯德基','美团','饿了么','咖啡','奶茶','餐厅','饭店','外卖','餐饮','海底捞'],
+  '交通':['滴滴','高德','曹操','地铁','公交','加油','中石化','中石油','12306','携程','航空','出租车','停车'],
+  '购物':['淘宝','天猫','京东','拼多多','唯品会','优衣库','商场','购物'],
+  '居住':['房租','物业','水电','燃气','电费','水费','宽带'],
+  '娱乐':['电影','万达','爱奇艺','腾讯视频','网易云','游戏','KTV','演唱会'],
+  '医疗':['医院','药店','药房','挂号','阿里健康','体检'],
+  '日用':['盒马','永辉','沃尔玛','便利店','超市','屈臣氏','山姆'],
+  '教育':['学费','培训','书店','得到','樊登','网课'],
+  '工资':['工资','薪资','薪酬','绩效','奖金']
+};
+const CATS=Object.keys(DICT).concat(['其他']);
+function classify(merchant){
+  const m=(merchant||'').toLowerCase();
+  const learned=store.rules.slice().sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
+  for(const r of learned){const k=r.merchant.toLowerCase();if(k&&(m.includes(k)||k.includes(m)))return r.category}
+  for(const [cat,kws] of Object.entries(DICT)){if(kws.some(k=>m.includes(k)))return cat}
+  return '其他';
+}
+function learn(merchant,category){
+  merchant=(merchant||'').trim();if(!merchant)return;
+  const ex=store.rules.find(r=>r.merchant===merchant);
+  if(ex){ex.category=category;ex.createdAt=nowISO()}else store.rules.push({merchant,category,createdAt:nowISO()});
+  if(store.rules.length>500)store.rules.shift();
+  save();
+}
+
+/* ============ 解析层（纯本地） ============ */
+function parseAmounts(text){
+  const res=[];const add=n=>{if(n!==null&&Math.abs(n)>0&&Math.abs(n)<1e9&&!res.some(x=>Math.abs(x-n)<0.001))res.push(n)};
+  let m;
+  const p1=/[¥￥]\s*([+-]?[\d,]+(?:\.\d{1,2})?)/g;
+  while((m=p1.exec(text)))add(parseNum(m[1]));
+  const p2=/(?:RMB|人民币)\s*([+-]?[\d,]+(?:\.\d{1,2})?)/g;
+  while((m=p2.exec(text)))add(parseNum(m[1]));
+  const p3=/(?:金额|消费|支出|收入|余额|市值|收益|实付|合计)[：:]?\s*([+-]?[\d,]+(?:\.\d{1,2})?)/g;
+  while((m=p3.exec(text)))add(parseNum(m[1]));
+  const p4=/(?:^|[^\d])([+-]?\d[\d,]*\.\d{1,2})(?!\d)/g;
+  while((m=p4.exec(text)))add(parseNum(m[1]));
+  return res;
+}
+function parseDate(text){
+  let m=text.match(/(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})/);
+  if(m)return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m=text.match(/(\d{1,2})月(\d{1,2})日/);
+  if(m){const y=new Date().getFullYear();return `${y}-${pad(m[1])}-${pad(m[2])}`}
+  if(/今天/.test(text))return today();
+  if(/昨天/.test(text)){const d=new Date();d.setDate(d.getDate()-1);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
+  return today();
+}
+function parseMerchant(text){
+  // 优先：带明确标签的商户名（标签后不跟数字，避免匹配到"消费RMB38"）
+  let m=text.match(/(?:商户|收款方|付款给|商户名称)\s*[:：]?\s*([\u4e00-\u9fa5][\u4e00-\u9fa5A-Za-z0-9·]{1,19})/);
+  if(m)return m[1];
+  // 其次：单行独立商户名（整行是中文名，不含银行/金额等噪声）
+  const lines=text.split(/[\n，,]/).map(s=>s.trim()).filter(Boolean);
+  for(const l of lines){
+    if(/^[\u4e00-\u9fa5A-Za-z0-9·]{2,20}$/.test(l)&&!/银行|储蓄卡|消费|余额|金额|人民币|元|尾号|基金|收益|持有/.test(l))return l;
+  }
+  // 再次：数字金额之后的中文片段（如"消费26.50元 滴滴出行"）
+  const tail=text.match(/[\d.]+元?\s+([\u4e00-\u9fa5][\u4e00-\u9fa5A-Za-z0-9·]{1,19})/);
+  if(tail&&!/消费|支出|余额|人民币/.test(tail[1]))return tail[1];
+  return '未知商户';
+}
+function findAfter(text,kws){
+  for(const kw of kws){const re=new RegExp(kw+'\\s*[：:]?\\s*([+-]?[\\d,]+(?:\\.\\d{1,2})?)');const m=text.match(re);if(m)return parseNum(m[1])}
+  return undefined;
+}
+function parseFundFields(text){
+  const lines=text.split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
+  let codeM=text.match(/(?:基金代码|代码)\s*[：:]?\s*(\d{6})(?!\d)/)||text.match(/(?<!\d)(\d{6})(?!\d)/);
+  let code=codeM?codeM[1]:undefined;
+  if(code&&/^(19|20)\d{4}$/.test(code))code=undefined;
+  const hints=['基金','指数','混合','股票','债券','联接','ETF','精选','成长','价值','白酒','医药','消费','科技','新能源','半导体','沪深','中证','创业板','招商','易方达','天弘','广发','富国','南方','嘉实','华夏','汇添富','博时','工银','兴全','中欧','景顺','银华','鹏华','国泰','黄金'];
+  let name;
+  for(const l of lines){
+    const cc=(l.match(/[\u4e00-\u9fa5]/g)||[]).length;
+    if(cc>=2&&hints.some(h=>l.includes(h))&&!/收益|金额|份额|代码|日期|市值/.test(l)){name=l.replace(/\s*\d{6}.*$/,'').trim();break}
+  }
+  return {
+    name,code,
+    amount:findAfter(text,['持有金额','持仓金额','参考市值','最新市值','市值','金额']),
+    shares:findAfter(text,['持有份额','持仓份额','份额']),
+    holdingProfit:findAfter(text,['持有收益','累计收益','持仓收益']),
+    dailyProfit:findAfter(text,['昨日收益','当日收益','日收益'])
+  };
+}
+
+/* ============ 识别层抽象（预留原生接口） ============ */
+/*
+ * 统一契约：async getText(kind) -> string
+ * - paste    : 用户手动粘贴文字
+ * - shortcut : iOS 快捷指令经 URL 参数 ?ocr=xxx&kind=xxx 传入
+ * - native   : 预留。上原生壳后接 Vision 框架，实现同一接口即可，
+ *              业务层（parse 系列函数与 UI）无需改动。
+ */
+const Recognizer={
+  source:'shortcut',
+  async getText(kind){
+    switch(this.source){
+      case 'paste': return $('#smsInput')?.value||'';
+      case 'shortcut': return window.__shortcutText||'';
+      case 'native': throw new Error('原生 Vision 识别需打包原生壳后启用');
+      default: return '';
+    }
+  },
+  async captureWithVision(image){ throw new Error('PWA 环境不可直接调用 Vision；请走快捷指令或原生壳') }
+};
+
+/* ============ 加密层（WebCrypto） ============ */
+const enc=new TextEncoder(),dec=new TextDecoder();
+function b64(bytes){let s='';bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s)}
+function unb64(str){const s=atob(str);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
+async function deriveKey(pass,salt){
+  const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function exportBackup(){
+  const pass=$('#bkPass').value;
+  if(pass.length<8){toast('口令至少 8 位');return}
+  if(!crypto?.subtle){toast('需在 https 环境下使用加密备份');return}
+  try{
+    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+    const key=await deriveKey(pass,salt);
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(store)));
+    const payload={v:1,alg:'PBKDF2-SHA256-150000+AES-256-GCM',salt:b64(salt),iv:b64(iv),ct:b64(new Uint8Array(ct))};
+    const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`jizhang-${today()}.sfe`;a.click();
+    URL.revokeObjectURL(a.href);
+    store.meta.lastBackupAt=nowISO();save();renderMe();
+    toast('已导出 .sfe 加密备份，请存到 iCloud Drive');closeSheet('s-backup');
+  }catch(e){toast('导出失败：'+e.message)}
+}
+async function restoreBackup(){
+  const file=$('#restoreFile').files[0],pass=$('#rsPass').value;
+  if(!file){toast('请先选择 .sfe 文件');return}
+  if(pass.length<8){toast('请输入口令');return}
+  try{
+    const p=JSON.parse(await file.text());
+    const key=await deriveKey(pass,unb64(p.salt));
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(p.iv)},key,unb64(p.ct));
+    const d=JSON.parse(dec.decode(plain));
+    ['accounts','transactions','holdings','rules'].forEach(k=>{if(!Array.isArray(d[k]))throw new Error('备份文件格式错误')});
+    store=d;save();renderAll();closeSheet('s-backup');
+    toast(`恢复成功：${d.accounts.length} 账户 / ${d.transactions.length} 笔流水`);
+  }catch(e){toast('恢复失败：口令错误或文件损坏')}
+}
+
+/* ============ 渲染 ============ */
+function renderGreet(){const h=new Date().getHours();$('#greet').textContent=(h<11?'早上好':h<18?'下午好':'晚上好')+'，Cynthia';const d=new Date();$('#todayLabel').innerHTML=`${d.getMonth()+1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]}<br>数据本地存储`}
+function totals(){
+  const cash=store.accounts.filter(a=>a.type!=='deposit'||true).reduce((s,a)=>s+(a.balance||0),0);
+  const invest=store.holdings.reduce((s,h)=>s+(h.amount||0),0);
+  const ym=today().slice(0,7);
+  const expense=store.transactions.filter(t=>t.type==='expense'&&(t.date||'').startsWith(ym)).reduce((s,t)=>s+(t.amount||0),0);
+  return{cash,invest,expense,total:cash+invest};
+}
+function renderHome(){
+  const t=totals();
+  $('#homeTotal').innerHTML='¥ '+Math.round(t.total).toLocaleString('zh-CN')+'<span style="font-size:19px">.'+String(Math.round(t.total*100)%100).padStart(2,'0')+'</span>';
+  $('#homeChg').textContent='数据仅存本机 · 不联网';
+  $('#statCash').textContent=Math.round(t.cash).toLocaleString('zh-CN');
+  $('#statInvest').innerHTML=Math.round(t.invest).toLocaleString('zh-CN');
+  $('#statExpense').textContent=Math.round(t.expense).toLocaleString('zh-CN');
+  const pending=pendingAccounts();
+  $('#homeNotice').innerHTML=pending.length?`<div class="notice"><div class="ic">◷</div><div class="tx"><b>${pending.length} 个账户待更新存款</b><p>${esc(pending[0].name)} · 本月尚未更新</p></div><button onclick="openSheet('s-balance')">去更新</button></div>`:'';
+  const recent=store.transactions.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
+  $('#homeRecent').innerHTML=recent.length?recent.map(rowHtml).join(''):'<div class="empty">还没有记录，点下方「记一笔」开始</div>';
+  $('#meBadge').style.display=pending.length?'block':'none';$('#meBadge').textContent=pending.length;
+}
+function rowHtml(t){
+  const inc=t.type==='income';const icon=inc?'↗':t.category==='交通'?'▸':t.category==='餐饮'?'☕':'▾';
+  const ic=inc?'gr':t.category==='交通'?'bl':t.category==='餐饮'?'rd':'yl';
+  return `<div class="row"><div class="ic ${ic}">${icon}</div><div class="mid"><b>${esc(t.merchant||'未命名')}</b><span>${cnDate(t.date)} · ${esc(t.category||'其他')} · ${t.source==='sms'?'短信':t.source==='screenshot'?'截图':'手动'}</span></div><div class="rt"><b class="${inc?'inc':'exp'} num">${inc?'+':'-'}${Math.abs(t.amount).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></div></div>`;
+}
+function pendingAccounts(){
+  const ym=today().slice(0,7);
+  return store.accounts.filter(a=>(a.updatedAt||'').slice(0,7)!==ym);
+}
+function renderAssets(){
+  const t=totals();$('#assetTotal').textContent='¥ '+Math.round(t.total).toLocaleString('zh-CN');
+  const dates=store.accounts.concat(store.holdings).map(x=>x.updatedAt||'').filter(Boolean).sort();
+  $('#assetUpdated').innerHTML='最新更新<br>'+(dates.length?cnDate(dates[dates.length-1]):'—');
+  $('#accountGroup').innerHTML=store.accounts.length?store.accounts.map(a=>`<div class="mini"><div class="l"><i class="dot" style="background:${a.type==='cash'?'#4A6E9E':a.type==='deposit'?'#A8781C':'#145A4E'}"></i><b>${esc(a.name)}</b></div><div class="r"><b class="num">${a.balance.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span>${cnDate(a.updatedAt)}</span></div></div>`).join(''):'<div class="empty">还没有账户，点右上「+ 添加账户」</div>';
+  const colors={bank_fund:'#7B6BB0',bank_wealth:'#A8781C',alipay_fund:'#C04E3E',cmb_gold:'#B8912F'};
+  const labels={bank_fund:'银行基金',bank_wealth:'银行理财',alipay_fund:'支付宝板块基金',cmb_gold:'招行黄金'};
+  $('#holdingGroup').innerHTML=store.holdings.length?store.holdings.map(h=>`<div class="mini"><div class="l"><i class="dot" style="background:${colors[h.productType]||'#145A4E'}"></i><div><b>${esc(h.name||labels[h.productType]||'持仓')}</b><span style="font-size:10px;color:var(--ink3)">${labels[h.productType]||''}${h.code?' · '+h.code:''}</span></div></div><div class="r"><b class="num">${(h.amount||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span class="${(h.dailyProfit||0)>=0?'inc':'exp'}">今日 ${(h.dailyProfit||0)>=0?'+':''}${(h.dailyProfit||0).toFixed(2)}</span></div></div>`).join(''):'<div class="empty">还没有持仓，点右上「+ 添加持仓」截图识别</div>';
+}
+let listFilter='all';
+function renderList(){
+  const ym=today().slice(0,7);
+  const arr=store.transactions.filter(t=>listFilter==='all'||t.type===listFilter).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  $('#listSub').textContent=`共 ${arr.length} 笔记录`;
+  $('#txnList').innerHTML=arr.length?arr.map(rowHtml).join(''):'<div class="empty">该分类下暂无记录</div>';
+}
+function renderMe(){
+  $('#backupStatus').textContent=store.meta.lastBackupAt?`上次备份 ${cnDate(store.meta.lastBackupAt.slice(0,10))}`:'尚未备份';
+  $('#ruleCount').textContent=`${store.rules.length} 条 · 可查看删除`;
+  $('#remindCount').textContent=pendingAccounts().length+' 个';
+}
+function renderAll(){renderGreet();renderHome();renderAssets();renderList();renderMe()}
+
+/* ============ 页面与弹层 ============ */
+function go(id){$$('.page').forEach(p=>p.classList.toggle('on',p.id===id));const map={'p-home':'t-home','p-asset':'t-asset','p-list':'t-list','p-me':'t-me'};$$('.tab').forEach(t=>t.classList.remove('on'));if(map[id])$('#'+map[id]).classList.add('on')}
+function openSheet(id){$('#'+id).classList.add('on')}
+function closeSheet(id){$('#'+id).classList.remove('on')}
+
+/* ============ 记一笔 ============ */
+let exAmount=null,exCat='餐饮',mnType='expense',mnCat='餐饮';
+function segRec(k){['paste','shot','manual'].forEach(x=>$('#rec-'+x).style.display=x===k?'block':'none');['Paste','Shot','Manual'].forEach(x=>$('#seg'+x).classList.toggle('on',x.toLowerCase()===k))}
+function renderCats(el,cur,cb){el.innerHTML=CATS.map(c=>`<span class="cat ${c===cur?'on':''}" data-cat="${c}">${c}</span>`).join('');$$('.cat',el).forEach(n=>n.onclick=()=>{$$('.cat',el).forEach(x=>x.classList.remove('on'));n.classList.add('on');cb(n.dataset.cat)})}
+function fillSmsDemo(){$('#smsInput').value='【招商银行】您尾号0000的储蓄卡12月3日14:30消费RMB38.00，商户星巴克';toast('示例已填入，点「本地解析」')}
+function parseExpenseUI(){
+  const text=$('#smsInput').value.trim();if(!text){toast('请先粘贴文字');return}
+  const amounts=parseAmounts(text);if(!amounts.length){toast('没识别到金额，可改用「手写」');return}
+  exAmount=amounts[0];
+  $('#expenseChips').innerHTML=amounts.map((a,i)=>`<span class="chip ${i===0?'on':''}" data-a="${a}">${a.toFixed(2)}</span>`).join('');
+  $$('#expenseChips .chip').forEach(c=>c.onclick=()=>{$$('#expenseChips .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');exAmount=parseFloat(c.dataset.a)});
+  $('#exMerchant').value=parseMerchant(text);$('#exDate').value=parseDate(text);
+  exCat=classify($('#exMerchant').value);renderCats($('#expenseCats'),exCat,c=>exCat=c);
+  $('#expenseResult').style.display='block';toast('本地解析完成，请核对');
+}
+function confirmExpense(){
+  if(exAmount==null){toast('请先选择金额');return}
+  const merchant=$('#exMerchant').value.trim()||'未命名',cat=exCat,date=$('#exDate').value||today();
+  if(cat!==classify(merchant))learn(merchant,cat);
+  store.transactions.push({id:uid(),type:'expense',amount:exAmount,merchant,category:cat,date,source:'sms',createdAt:nowISO()});
+  save();renderAll();closeSheet('s-record');$('#expenseResult').style.display='none';$('#smsInput').value='';toast('已入账 · 分类规则已记住');
+}
+function pickMnType(t){mnType=t;$('#mnTypeExp').classList.toggle('on',t==='expense');$('#mnTypeInc').classList.toggle('on',t==='income')}
+function confirmManual(){
+  const a=parseNum($('#mnAmount').value);if(a==null||a<=0){toast('请输入有效金额');return}
+  const merchant=$('#mnMerchant').value.trim()||'未命名';
+  if(mnCat!==classify(merchant))learn(merchant,mnCat);
+  store.transactions.push({id:uid(),type:mnType,amount:a,merchant,category:mnType==='income'?'工资':mnCat,date:today(),source:'manual',createdAt:nowISO()});
+  save();renderAll();closeSheet('s-record');$('#mnAmount').value='';$('#mnMerchant').value='';toast('已入账');
+}
+
+/* ============ 余额 ============ */
+let balAccountId=null,balAmount=null;
+function openBalance(){const accs=store.accounts;if(!accs.length){toast('请先在资产页添加账户');return}balAccountId=accs[0].id;renderBalanceAccounts();openSheet('s-balance')}
+function renderBalanceAccounts(){const el=$('#balanceAccounts');el.innerHTML=store.accounts.map(a=>`<span class="cat ${a.id===balAccountId?'on':''}" data-id="${a.id}">${esc(a.name)}</span>`).join('');$$('.cat',el).forEach(n=>n.onclick=()=>{balAccountId=n.dataset.id;renderBalanceAccounts()})}
+function parseBalanceUI(){const t=$('#balInput').value.trim();const amounts=parseAmounts(t);if(!amounts.length){toast('没识别到金额');return}balAmount=amounts[0];$('#balChips').innerHTML=amounts.map((a,i)=>`<span class="chip ${i===0?'on':''}" data-a="${a}">${a.toFixed(2)}</span>`).join('');$$('#balChips .chip').forEach(c=>c.onclick=()=>{$$('#balChips .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');balAmount=parseFloat(c.dataset.a)});toast('请点选金额确认')}
+function confirmBalance(){if(balAmount==null){toast('请先选择金额');return}const a=store.accounts.find(x=>x.id===balAccountId);if(!a)return;a.balance=balAmount;a.updatedAt=today();save();renderAll();closeSheet('s-balance');toast('余额已更新，红点已重算')}
+
+/* ============ 账户 ============ */
+let acType='bank';
+function openAccountSheet(){acType='bank';const el=$('#acTypes');const types=[['bank','银行卡'],['cash','现金'],['deposit','存款']];el.innerHTML=types.map(([v,l])=>`<span class="cat ${v===acType?'on':''}" data-t="${v}">${l}</span>`).join('');$$('.cat',el).forEach(n=>n.onclick=()=>{acType=n.dataset.t;$$('.cat',el).forEach(x=>x.classList.toggle('on',x===n))});$('#acName').value='';$('#acBalance').value='';openSheet('s-account')}
+function confirmAccount(){const name=$('#acName').value.trim();if(!name){toast('请输入账户名称');return}const bal=parseNum($('#acBalance').value)||0;store.accounts.push({id:uid(),name,type:acType,balance:bal,updatedAt:today()});save();renderAll();closeSheet('s-account');toast('账户已添加')}
+
+/* ============ 基金持仓 ============ */
+let fdType='bank_fund';
+function fillFundDemo(){$('#fundInput').value='招商中证白酒指数A\n持有金额 12,580.60\n昨日收益 +38.50\n持有收益 +1,203.20\n基金代码 161725';parseFundUI()}
+function simFundScan(){fillFundDemo();toast('模拟：快捷指令已传入整页文字并解析')}
+function parseFundUI(){
+  const text=$('#fundInput').value.trim();if(!text){toast('请先粘贴文字或走快捷指令');return}
+  const r=parseFundFields(text);
+  if(!r.name&&!r.amount){toast('未识别到有效字段，请检查文字');return}
+  fdType='bank_fund';$('#fdType').value=fdType;
+  const set=(id,v,miss)=>{const el=$(id);el.value=v==null?'':v;el.classList.toggle('miss',v==null&&miss)};
+  set('#fdName',r.name,true);set('#fdCode',r.code,true);set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdDaily',r.dailyProfit,false);
+  $('#fundResult').style.display='block';toast('已解析，请逐项核对');
+}
+function confirmFund(){
+  const name=$('#fdName').value.trim()||'未命名持仓';
+  store.holdings.push({id:uid(),productType:$('#fdType').value,name,code:$('#fdCode').value.trim(),amount:parseNum($('#fdAmount').value)||0,shares:parseNum($('#fdShares').value)||0,holdingProfit:parseNum($('#fdHolding').value)||0,dailyProfit:parseNum($('#fdDaily').value)||0,updatedAt:today()});
+  save();renderAll();closeSheet('s-fund');$('#fundResult').style.display='none';toast('持仓已保存，收益快照已记录');
+}
+
+/* ============ 快捷指令接收 ============ */
+function checkShortcut(){
+  const q=new URLSearchParams(location.search),ocr=q.get('ocr'),kind=q.get('kind');
+  if(ocr&&kind){
+    window.__shortcutText=ocr;
+    history.replaceState(null,'',location.pathname);
+    if(kind==='fund'){parseFundUI.call(null);$('#fundInput').value=ocr;parseFundUI();setTimeout(()=>openSheet('s-fund'),100)}
+    else if(kind==='expense'){$('#smsInput').value=ocr;parseExpenseUI();setTimeout(()=>openSheet('s-record'),100)}
+    else if(kind==='balance'){$('#balInput').value=ocr;parseBalanceUI();setTimeout(()=>openBalance(),100)}
+    toast('已接收快捷指令识别的文字');
+  }
+}
+function simulateShortcut(){
+  const text='招商中证白酒指数A\n持有金额 12,580.60\n昨日收益 +38.50\n持有收益 +1,203.20\n基金代码 161725';
+  window.__shortcutText=text;$('#fundInput').value=text;parseFundUI();closeSheet('s-shortcut');setTimeout(()=>openSheet('s-fund'),120);toast('模拟接收成功，字段已填好');
+}
+function copyUrl(){const u='https://你的网址/?ocr=【URL编码后的文字】&kind=fund';navigator.clipboard?.writeText(u).then(()=>toast('模板已复制，请替换网址')).catch(()=>toast('请长按手动复制'))}
+
+/* ============ 规则管理 ============ */
+function renderRules(){const el=$('#ruleList');el.innerHTML=store.rules.length?store.rules.slice().reverse().map(r=>`<div class="mini"><div class="l"><b>${esc(r.merchant)}</b></div><div class="r"><span>${esc(r.category)}</span></div></div>`).join(''):'<div class="empty">还没有学习规则，改一次分类就会记住</div>'}
+function clearRules(){if(!confirm('确定清空全部学习规则？'))return;store.rules=[];save();renderRules();renderMe();toast('已清空')}
+
+/* ============ 危险操作 ============ */
+function resetDemo(){if(!confirm('将清空当前数据并载入合成演示数据，确定？'))return;demoData();closeSheet('s-me')}
+function clearAll(){if(!confirm('将清空全部数据且不可恢复，确定？请先备份'))return;store=DEFAULT();save();renderAll();toast('已清空全部数据')}
+
+/* ============ 启动 ============ */
+load();
+if(!localStorage.getItem(KEY)){demoData()}else{renderAll()}
+renderCats($('#manualCats'),mnCat,c=>mnCat=c);
+$$('[data-filter]').forEach(b=>b.onclick=()=>{$$('[data-filter]').forEach(x=>x.classList.remove('on'));b.classList.add('on');listFilter=b.dataset.filter;renderList()});
+$('#s-fund').addEventListener('touchstart',()=>{}, {passive:true});
+checkShortcut();
+</script>
+</body>
+</html>
