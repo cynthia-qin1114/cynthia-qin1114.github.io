@@ -118,6 +118,10 @@ textarea:focus,input:focus{border-color:var(--brand)}
 .mini .r{text-align:right;flex:none}
 .mini .r b{font-size:13px;font-weight:600;display:block}
 .mini .r span{font-size:10px;color:var(--ink3)}
+.mini .acts{display:flex;gap:5px;justify-content:flex-end;margin-top:7px}
+.mini .acts button{border:1px solid var(--line2);background:var(--surface);border-radius:7px;padding:3px 7px;font-size:10px;color:var(--ink2);cursor:pointer;font-family:inherit;white-space:nowrap}
+.mini .acts button:active{background:var(--brandSoft);border-color:var(--brand);color:var(--brand)}
+.mini .acts button.del{color:var(--expense)}
 .set-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .set-row:last-child{border:none}
 .set-row .ic{width:36px;height:36px;border-radius:10px;background:var(--surface3);display:flex;align-items:center;justify-content:center;flex:none;color:var(--brand);font-size:15px}
@@ -165,7 +169,7 @@ textarea:focus,input:focus{border-color:var(--brand)}
   <div class="page" id="p-asset">
     <div class="hd"><div><h1>资产</h1><div class="sub">全部本地存储</div></div><div class="date" id="assetUpdated">—</div></div>
     <div class="card total"><div class="corner"></div><div class="lab">资产总计</div><div class="amt num" id="assetTotal">¥ 0</div><div class="chg">账户余额 + 持仓市值</div></div>
-    <div class="sec-t">银行与现金 <span class="more" onclick="openSheet('s-account')">+ 添加账户</span></div>
+    <div class="sec-t">银行与现金 <span class="more" onclick="openAccountSheet()">+ 添加账户</span></div>
     <div class="grp" id="accountGroup"></div>
     <div class="sec-t">投资理财 <span class="more" onclick="openSheet('s-fund')">+ 添加持仓</span></div>
     <div class="grp" id="holdingGroup"></div>
@@ -250,26 +254,40 @@ textarea:focus,input:focus{border-color:var(--brand)}
     <div class="sheet-b">
       <div class="lab"><span>选择账户</span></div>
       <div class="cat-pick" id="balanceAccounts" style="margin-bottom:16px"></div>
+      <div class="lab"><span>直接输入余额</span><span class="hint" onclick="clearBalanceForm()">清空</span></div>
+      <input type="text" id="balDirect" inputmode="decimal" placeholder="例如 32180 或 ¥32,180.00" style="margin-bottom:14px">
       <div class="steps"><div class="step"><i class="n">1</i><p>银行 App 截图余额页</p></div><div class="step"><i class="n">2</i><p>长按余额数字 → 拷贝，或走快捷指令</p></div><div class="step"><i class="n">3</i><p>粘贴到下方点选确认</p></div></div>
-      <div class="lab"><span>粘贴余额数字</span></div>
-      <textarea id="balInput" rows="2" placeholder="¥32,180.00">¥32,180.00</textarea>
-      <button class="btn" onclick="parseBalanceUI()">本地解析</button>
+      <div class="lab"><span>或粘贴截图文字</span></div>
+      <textarea id="balInput" rows="2" placeholder="例如：余额 ¥32,180.00"></textarea>
+      <button class="btn ghost" onclick="parseBalanceUI()">本地解析粘贴文字</button>
       <div class="cand"><div class="t">候选金额 · 点一下确认</div><div class="chips" id="balChips"></div></div>
-      <div class="privacy">余额只存本机 · 同账户同日重复更新会提示覆盖</div>
+      <div class="privacy">余额只存本机 · 手动输入无需解析，直接确认即可</div>
       <button class="btn" onclick="confirmBalance()">确认更新</button>
     </div>
   </div>
 
   <!-- 新增账户 -->
   <div class="sheet" id="s-account">
-    <div class="sheet-h"><i class="grab"></i><b>添加账户</b><button class="x" onclick="closeSheet('s-account')">✕</button></div>
+    <div class="sheet-h"><i class="grab"></i><b id="acTitle">添加账户</b><button class="x" onclick="closeSheet('s-account')">✕</button></div>
     <div class="sheet-b">
       <div class="lab"><span>账户名称</span></div><input type="text" id="acName" placeholder="例如：招商银行储蓄卡" style="margin-bottom:14px">
       <div class="lab"><span>账户类型</span></div>
       <div class="cat-pick" id="acTypes" style="margin-bottom:14px"></div>
       <div class="lab"><span>当前余额</span></div><input type="text" id="acBalance" placeholder="0.00" style="margin-bottom:14px">
       <div class="privacy">建议只填昵称，不要填完整卡号或真实尾号</div>
-      <button class="btn" onclick="confirmAccount()">保存账户</button>
+      <button class="btn" id="acSubmit" onclick="confirmAccount()">保存账户</button>
+      <button class="btn danger" id="acDelete" style="display:none" onclick="askDeleteAccount()">删除此账户</button>
+    </div>
+  </div>
+
+  <!-- 二次确认 -->
+  <div class="sheet" id="s-confirm">
+    <div class="sheet-h"><i class="grab"></i><b>请确认</b><button class="x" onclick="closeSheet('s-confirm')">✕</button></div>
+    <div class="sheet-b">
+      <div style="font-size:15px;font-weight:600;margin-bottom:8px" id="cfTitle">确认删除？</div>
+      <div style="font-size:12px;color:var(--ink2);line-height:1.6" id="cfText"></div>
+      <button class="btn danger" onclick="confirmDanger()">确认删除</button>
+      <button class="btn ghost" onclick="closeSheet('s-confirm')">取消</button>
     </div>
   </div>
 
@@ -374,7 +392,15 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 const nowISO=()=>new Date().toISOString();
-const parseNum=s=>{if(s==null)return null;const n=parseFloat(String(s).replace(/[,，\s]/g,'').replace(/[¥￥]/g,''));return isNaN(n)?null:n};
+/* 手动输入容错：纯数字 / 千分位 / 货币符号 / 夹带文字（如「余额：32180元」）都能取到首个数字 */
+const parseNum=s=>{
+  if(s==null)return null;
+  const t=String(s).replace(/[,，\s¥￥]/g,'');
+  const m=t.match(/[+-]?\d+(?:\.\d+)?/);
+  if(!m)return null;
+  const n=parseFloat(m[0]);
+  return Number.isFinite(n)?n:null;
+};
 const money=n=>(n<0?'-':'')+'¥'+Math.abs(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const cnDate=s=>{if(!s)return'';const[y,m,d]=s.split('-');return `${+m}月${+d}日`};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -590,7 +616,7 @@ function renderAssets(){
   const t=totals();$('#assetTotal').textContent='¥ '+Math.round(t.total).toLocaleString('zh-CN');
   const dates=store.accounts.concat(store.holdings).map(x=>x.updatedAt||'').filter(Boolean).sort();
   $('#assetUpdated').innerHTML='最新更新<br>'+(dates.length?cnDate(dates[dates.length-1]):'—');
-  $('#accountGroup').innerHTML=store.accounts.length?store.accounts.map(a=>`<div class="mini"><div class="l"><i class="dot" style="background:${a.type==='cash'?'#4A6E9E':a.type==='deposit'?'#A8781C':'#145A4E'}"></i><b>${esc(a.name)}</b></div><div class="r"><b class="num">${a.balance.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span>${cnDate(a.updatedAt)}</span></div></div>`).join(''):'<div class="empty">还没有账户，点右上「+ 添加账户」</div>';
+  $('#accountGroup').innerHTML=store.accounts.length?store.accounts.map(a=>`<div class="mini"><div class="l"><i class="dot" style="background:${a.type==='cash'?'#4A6E9E':a.type==='deposit'?'#A8781C':'#145A4E'}"></i><b>${esc(a.name)}</b></div><div class="r"><b class="num">${(a.balance||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span>${cnDate(a.updatedAt)}</span><div class="acts"><button onclick="openBalance('${a.id}')">改余额</button><button onclick="openAccountSheet('${a.id}')">编辑</button><button class="del" onclick="askDeleteAccount('${a.id}')">删除</button></div></div></div>`).join(''):'<div class="empty">还没有账户，点右上「+ 添加账户」</div>';
   const colors={bank_fund:'#7B6BB0',bank_wealth:'#A8781C',alipay_fund:'#C04E3E',cmb_gold:'#B8912F'};
   const labels={bank_fund:'银行基金',bank_wealth:'银行理财',alipay_fund:'支付宝板块基金',cmb_gold:'招行黄金'};
   $('#holdingGroup').innerHTML=store.holdings.length?store.holdings.map(h=>`<div class="mini"><div class="l"><i class="dot" style="background:${colors[h.productType]||'#145A4E'}"></i><div><b>${esc(h.name||labels[h.productType]||'持仓')}</b><span style="font-size:10px;color:var(--ink3)">${labels[h.productType]||''}${h.code?' · '+h.code:''}</span></div></div><div class="r"><b class="num">${(h.amount||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span class="${(h.dailyProfit||0)>=0?'inc':'exp'}">今日 ${(h.dailyProfit||0)>=0?'+':''}${(h.dailyProfit||0).toFixed(2)}</span></div></div>`).join(''):'<div class="empty">还没有持仓，点右上「+ 添加持仓」截图识别</div>';
@@ -647,15 +673,98 @@ function confirmManual(){
 
 /* ============ 余额 ============ */
 let balAccountId=null,balAmount=null;
-function openBalance(){const accs=store.accounts;if(!accs.length){toast('请先在资产页添加账户');return}balAccountId=accs[0].id;renderBalanceAccounts();openSheet('s-balance')}
+function openBalance(id,keepForm){
+  const accs=store.accounts;
+  if(!accs.length){toast('请先在资产页添加账户');return}
+  balAccountId=(id&&accs.some(x=>x.id===id))?id:accs[0].id;
+  if(!keepForm)clearBalanceForm(true);
+  renderBalanceAccounts();openSheet('s-balance');
+}
 function renderBalanceAccounts(){const el=$('#balanceAccounts');el.innerHTML=store.accounts.map(a=>`<span class="cat ${a.id===balAccountId?'on':''}" data-id="${a.id}">${esc(a.name)}</span>`).join('');$$('.cat',el).forEach(n=>n.onclick=()=>{balAccountId=n.dataset.id;renderBalanceAccounts()})}
-function parseBalanceUI(){const t=$('#balInput').value.trim();const amounts=parseAmounts(t);if(!amounts.length){toast('没识别到金额');return}balAmount=amounts[0];$('#balChips').innerHTML=amounts.map((a,i)=>`<span class="chip ${i===0?'on':''}" data-a="${a}">${a.toFixed(2)}</span>`).join('');$$('#balChips .chip').forEach(c=>c.onclick=()=>{$$('#balChips .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');balAmount=parseFloat(c.dataset.a)});toast('请点选金额确认')}
-function confirmBalance(){if(balAmount==null){toast('请先选择金额');return}const a=store.accounts.find(x=>x.id===balAccountId);if(!a)return;a.balance=balAmount;a.updatedAt=today();save();renderAll();closeSheet('s-balance');toast('余额已更新，红点已重算')}
+function clearBalanceForm(silent){
+  balAmount=null;
+  ['#balDirect','#balInput'].forEach(s=>{const el=$(s);if(el)el.value=''});
+  $('#balChips').innerHTML='';
+  if(!silent)toast('已清空');
+}
+function showBalanceCandidates(amounts){
+  balAmount=amounts[0];
+  $('#balChips').innerHTML=amounts.map((a,i)=>`<span class="chip ${i===0?'on':''}" data-a="${a}">${a.toFixed(2)}</span>`).join('');
+  $$('#balChips .chip').forEach(c=>c.onclick=()=>{$$('#balChips .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');balAmount=parseFloat(c.dataset.a)});
+}
+function parseBalanceUI(){
+  const t=$('#balInput').value.trim();
+  if(!t){toast('请先粘贴文字；也可直接在上方输入余额');return}
+  let amounts=parseAmounts(t);
+  if(!amounts.length){const n=parseNum(t);if(n!=null&&Number.isFinite(n))amounts=[n]}
+  if(!amounts.length){toast('没识别到金额，可直接在上方手动输入');return}
+  showBalanceCandidates(amounts);toast('已识别，请点选金额确认');
+}
+function confirmBalance(){
+  if(balAmount==null){
+    const d=$('#balDirect').value.trim();
+    const n=d?parseNum(d):null;
+    if(n!=null&&Number.isFinite(n))balAmount=n;
+  }
+  if(balAmount==null){toast('请输入余额或点选候选金额');return}
+  const a=store.accounts.find(x=>x.id===balAccountId);
+  if(!a){toast('请先选择账户');return}
+  a.balance=balAmount;a.updatedAt=today();
+  save();renderAll();closeSheet('s-balance');clearBalanceForm(true);
+  toast(a.name+' 余额已更新 · 红点已重算');
+}
 
 /* ============ 账户 ============ */
-let acType='bank';
-function openAccountSheet(){acType='bank';const el=$('#acTypes');const types=[['bank','银行卡'],['cash','现金'],['deposit','存款']];el.innerHTML=types.map(([v,l])=>`<span class="cat ${v===acType?'on':''}" data-t="${v}">${l}</span>`).join('');$$('.cat',el).forEach(n=>n.onclick=()=>{acType=n.dataset.t;$$('.cat',el).forEach(x=>x.classList.toggle('on',x===n))});$('#acName').value='';$('#acBalance').value='';openSheet('s-account')}
-function confirmAccount(){const name=$('#acName').value.trim();if(!name){toast('请输入账户名称');return}const bal=parseNum($('#acBalance').value)||0;store.accounts.push({id:uid(),name,type:acType,balance:bal,updatedAt:today()});save();renderAll();closeSheet('s-account');toast('账户已添加')}
+let acType='bank',editingAccountId=null,pendingDeleteId=null;
+function openAccountSheet(id){
+  editingAccountId=id||null;
+  const a=id?store.accounts.find(x=>x.id===id):null;
+  acType=a?(a.type||'bank'):'bank';
+  const el=$('#acTypes');
+  const types=[['bank','银行卡'],['cash','现金'],['deposit','存款']];
+  el.innerHTML=types.map(([v,l])=>`<span class="cat ${v===acType?'on':''}" data-t="${v}">${l}</span>`).join('');
+  $$('.cat',el).forEach(n=>n.onclick=()=>{acType=n.dataset.t;$$('.cat',el).forEach(x=>x.classList.toggle('on',x===n))});
+  $('#acName').value=a?a.name:'';
+  $('#acBalance').value=a?a.balance:'';
+  $('#acTitle').textContent=a?'编辑账户':'添加账户';
+  $('#acSubmit').textContent=a?'保存修改':'保存账户';
+  $('#acDelete').style.display=a?'block':'none';
+  openSheet('s-account');
+}
+function confirmAccount(){
+  const name=$('#acName').value.trim();
+  if(!name){toast('请输入账户名称');return}
+  const bal=parseNum($('#acBalance').value);
+  if(bal==null||!Number.isFinite(bal)){toast('请输入有效余额，例如 32180 或 ¥32,180.00');return}
+  if(editingAccountId){
+    const a=store.accounts.find(x=>x.id===editingAccountId);
+    if(!a){toast('账户不存在');return}
+    if(a.balance!==bal)a.updatedAt=today();
+    a.name=name;a.type=acType;a.balance=bal;
+    toast('账户已更新');
+  }else{
+    store.accounts.push({id:uid(),name,type:acType,balance:bal,updatedAt:today()});
+    toast('账户已添加');
+  }
+  save();renderAll();closeSheet('s-account');
+}
+function askDeleteAccount(id){
+  const target=id||editingAccountId;
+  const a=store.accounts.find(x=>x.id===target);
+  if(!a){toast('账户不存在');return}
+  pendingDeleteId=a.id;
+  $('#cfTitle').textContent=`删除账户「${a.name}」？`;
+  $('#cfText').textContent='该账户的余额记录将从本机移除，资产总计会同步重算；流水记录不受影响。此操作不可撤销。';
+  openSheet('s-confirm');
+}
+function confirmDanger(){
+  if(!pendingDeleteId){closeSheet('s-confirm');return}
+  store.accounts=store.accounts.filter(x=>x.id!==pendingDeleteId);
+  if(balAccountId===pendingDeleteId)balAccountId=null;
+  pendingDeleteId=null;
+  save();renderAll();closeSheet('s-confirm');closeSheet('s-account');
+  toast('账户已删除');
+}
 
 /* ============ 基金持仓 ============ */
 let fdType='bank_fund';
@@ -684,7 +793,7 @@ function checkShortcut(){
     history.replaceState(null,'',location.pathname);
     if(kind==='fund'){parseFundUI.call(null);$('#fundInput').value=ocr;parseFundUI();setTimeout(()=>openSheet('s-fund'),100)}
     else if(kind==='expense'){$('#smsInput').value=ocr;parseExpenseUI();setTimeout(()=>openSheet('s-record'),100)}
-    else if(kind==='balance'){$('#balInput').value=ocr;parseBalanceUI();setTimeout(()=>openBalance(),100)}
+    else if(kind==='balance'){$('#balInput').value=ocr;parseBalanceUI();setTimeout(()=>openBalance(null,true),100)}
     toast('已接收快捷指令识别的文字');
   }
 }
