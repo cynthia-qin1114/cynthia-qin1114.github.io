@@ -310,13 +310,21 @@ textarea:focus,input:focus{border-color:var(--brand)}
       <div id="fundResult" style="display:none">
         <div class="lab" style="margin-top:18px"><span id="fdResultLab">识别结果 · 逐项可改</span><span class="hint">金额可直接手填</span></div>
         <div class="card" style="padding:6px 14px">
-          <div class="field"><span>产品类型</span><select id="fdType" style="padding:6px;font-size:12px;border:1px solid var(--line2);border-radius:8px;max-width:58%"><option value="bank_fund">银行基金</option><option value="bank_wealth">银行理财</option><option value="alipay_fund">支付宝板块基金</option><option value="cmb_gold">招行黄金</option></select></div>
+          <div class="field"><span>产品类型</span><select id="fdType" onchange="renderGoldCalc()" style="padding:6px;font-size:12px;border:1px solid var(--line2);border-radius:8px;max-width:58%"><option value="bank_fund">银行基金</option><option value="bank_wealth">银行理财</option><option value="alipay_fund">支付宝板块基金</option><option value="cmb_gold">招行黄金</option></select></div>
           <div class="field"><span>名称</span><input type="text" id="fdName"></div>
           <div class="field"><span>代码</span><input type="text" id="fdCode"></div>
           <div class="field"><span>持仓金额</span><input type="text" id="fdAmount" inputmode="decimal"></div>
-          <div class="field"><span>持有份额</span><input type="text" id="fdShares" inputmode="decimal"></div>
+          <div class="field"><span id="fdSharesLab">持有份额</span><input type="text" id="fdShares" inputmode="decimal"></div>
           <div class="field"><span>持有收益</span><input type="text" id="fdHolding" inputmode="decimal"></div>
           <div class="field"><span>当日收益</span><input type="text" id="fdDaily" inputmode="decimal"></div>
+        </div>
+        <div class="card" id="goldCalc" style="display:none;padding:14px;margin-top:12px">
+          <div class="lab" style="margin:0 0 8px 0">黄金成本核算 <span class="hint" style="font-weight:400;color:var(--ink3)">由金额÷克数推算</span></div>
+          <div class="field"><span>当前金价</span><b class="num" id="gcPrice">—</b></div>
+          <div class="field"><span>成本价（含收益反推）</span><b class="num" id="gcCost">—</b></div>
+          <div class="field"><span>每克盈亏</span><b class="num" id="gcProfit">—</b></div>
+          <div class="field"><span>累计收益率</span><b class="num" id="gcRate">—</b></div>
+          <div class="privacy" style="margin-top:10px">金价=持仓金额÷持仓克数；成本价=(持仓金额−持仓收益)÷持仓克数。招行卖出价与实时金价有价差，此为账户口径估算，仅供参考。</div>
         </div>
         <div class="privacy">名称/代码靠内置词典匹配，不联网；数字全部本地解析</div>
         <button class="btn" onclick="confirmFund()">确认保存</button>
@@ -505,27 +513,78 @@ function parseMerchant(text){
   return '未知商户';
 }
 function findAfter(text,kws){
-  for(const kw of kws){const re=new RegExp(kw+'\\s*[：:]?\\s*([+-]?[\\d,]+(?:\\.\\d{1,2})?)');const m=text.match(re);if(m)return parseNum(m[1])}
+  for(const kw of kws){const re=new RegExp(kw+'\\s*(?:\\([^)]*\\))?[ \t]*[：:]?[ \t]*([+-]?[\\d,]+(?:\\.\\d+)?)');const m=text.match(re);if(m)return parseNum(m[1])}
   return undefined;
 }
-function parseFundFields(text){
+/* 招行黄金页是「数字行在上、标签行在下」的三列布局，按列位对齐 */
+function findUnderLabel(text,kws){
   const lines=text.split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
+  const isNumLine=s=>/^[+-]?[\d,]+(?:\.\d+)?(?:[ \t]+[+-]?[\d,]+(?:\.\d+)?)*[ \t]*(?:元|克|%)?$/.test(s);
+  const isLabelLine=s=>!isNumLine(s)&&/[\u4e00-\u9fa5]/.test(s)&&s.length<=12&&!/[：:]/.test(s);
+  for(let i=1;i<lines.length;i++){
+    if(!isLabelLine(lines[i]))continue;
+    let end=i;while(end+1<lines.length&&isLabelLine(lines[end+1]))end++;
+    const block=lines.slice(i,end+1);
+    let bi=-1,col=0;
+    for(let b=0;b<block.length;b++){
+      const labels=[...block[b].matchAll(/([\u4e00-\u9fa5]+(?:\([^)]*\))?)/g)].map(m=>m[1]);
+      const c=labels.findIndex(l=>kws.some(k=>l.indexOf(k)>=0));
+      if(c>=0){bi=b;col=c;break}
+    }
+    if(bi<0)continue;
+    let start=i-1;while(start>=0&&isNumLine(lines[start]))start--;
+    const nums=[];
+    for(let j=start+1;j<i;j++)nums.push(...[...lines[j].matchAll(/([+-]?[\d,]+(?:\.\d+)?)/g)].map(m=>parseNum(m[1])));
+    if(!nums.length)continue;
+    const idx=bi+col;
+    if(idx<nums.length)return nums[idx];
+    if(nums.length===1)return nums[0];
+  }
+  return undefined;
+}
+/* 同一行且数字在前、标签在后，如「2,416.18 持仓金额(元)」 */
+function findBeforeLabel(text,kws){
+  for(const l of text.split(/[\n\r]+/)){
+    for(const kw of kws){
+      const m=l.match(new RegExp('(?:^|[^\\d.,])([+-]?[\\d,]+(?:\\.\\d+)?)[ \\t]*(?:元|克|%)?[ \\t]*'+kw+'[ \\t]*(?:\\([^)]*\\))?'));
+      if(m)return parseNum(m[1]);
+    }
+  }
+  return undefined;
+}
+function pickField(text,kws){return findAfter(text,kws)??findUnderLabel(text,kws)??findBeforeLabel(text,kws)}
+function detectFundType(text){
+  if(/黄金账户|黄金活期|积存金|贵金属|持仓克数|黄金\(克\)/.test(text))return 'cmb_gold';
+  if(/支付宝|蚂蚁财富|余额宝/.test(text))return 'alipay_fund';
+  if(/银行理财/.test(text)||(/理财/.test(text)&&!/基金/.test(text)))return 'bank_wealth';
+  return 'bank_fund';
+}
+function parseFundFields(text){
+  text=String(text||'').replace(/尾号\s*\d{3,6}/gi,'尾号0000'); // 真实尾号不入库
+  const lines=text.split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
+  const productType=detectFundType(text);
   let codeM=text.match(/(?:基金代码|代码)\s*[：:]?\s*(\d{6})(?!\d)/)||text.match(/(?<!\d)(\d{6})(?!\d)/);
   let code=codeM?codeM[1]:undefined;
   if(code&&/^(19|20)\d{4}$/.test(code))code=undefined;
+  if(productType==='cmb_gold')code=undefined; // 黄金账户无产品代码
   const hints=['基金','指数','混合','股票','债券','联接','ETF','精选','成长','价值','白酒','医药','消费','科技','新能源','半导体','沪深','中证','创业板','招商','易方达','天弘','广发','富国','南方','嘉实','华夏','汇添富','博时','工银','兴全','中欧','景顺','银华','鹏华','国泰','黄金'];
   let name;
   for(const l of lines){
     const cc=(l.match(/[\u4e00-\u9fa5]/g)||[]).length;
     if(cc>=2&&hints.some(h=>l.includes(h))&&!/收益|金额|份额|代码|日期|市值/.test(l)){name=l.replace(/\s*\d{6}.*$/,'').trim();break}
   }
-  return {
-    name,code,
-    amount:findAfter(text,['持有金额','持仓金额','参考市值','最新市值','市值','金额']),
-    shares:findAfter(text,['持有份额','持仓份额','份额']),
-    holdingProfit:findAfter(text,['持有收益','累计收益','持仓收益']),
-    dailyProfit:findAfter(text,['昨日收益','当日收益','日收益'])
-  };
+  const amount=pickField(text,['持仓金额','持有金额','参考市值','最新市值','市值','金额']);
+  const shares=pickField(text,['持仓克数','持有克数','克数','持有份额','持仓份额','份额']);
+  const holdingProfit=pickField(text,['持仓收益','持有收益','累计收益']);
+  const dailyProfit=pickField(text,['昨日收益','当日收益','日收益']);
+  let goldPrice,costPrice,profitPerGram,profitRate;
+  if(productType==='cmb_gold'&&amount>0&&shares>0){
+    goldPrice=amount/shares;
+    costPrice=(amount-(holdingProfit||0))/shares;
+    profitPerGram=(holdingProfit||0)/shares;
+    profitRate=(amount-(holdingProfit||0))?(holdingProfit||0)/(amount-(holdingProfit||0)):undefined;
+  }
+  return {name,code,productType,amount,shares,holdingProfit,dailyProfit,goldPrice,costPrice,profitPerGram,profitRate};
 }
 
 /* ============ 识别层抽象（预留原生接口） ============ */
@@ -626,7 +685,16 @@ function renderAssets(){
   $('#accountGroup').innerHTML=store.accounts.length?store.accounts.map(a=>`<div class="mini"><div class="l"><i class="dot" style="background:${a.type==='cash'?'#4A6E9E':a.type==='deposit'?'#A8781C':'#145A4E'}"></i><b>${esc(a.name)}</b></div><div class="r"><b class="num">${(a.balance||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span>${cnDate(a.updatedAt)}</span><div class="acts"><button onclick="openBalance('${a.id}')">改余额</button><button onclick="openAccountSheet('${a.id}')">编辑</button><button class="del" onclick="askDeleteAccount('${a.id}')">删除</button></div></div></div>`).join(''):'<div class="empty">还没有账户，点右上「+ 添加账户」</div>';
   const colors={bank_fund:'#7B6BB0',bank_wealth:'#A8781C',alipay_fund:'#C04E3E',cmb_gold:'#B8912F'};
   const labels={bank_fund:'银行基金',bank_wealth:'银行理财',alipay_fund:'支付宝板块基金',cmb_gold:'招行黄金'};
-  $('#holdingGroup').innerHTML=store.holdings.length?store.holdings.map(h=>`<div class="mini"><div class="l"><i class="dot" style="background:${colors[h.productType]||'#145A4E'}"></i><div><b>${esc(h.name||labels[h.productType]||'持仓')}</b><span style="font-size:10px;color:var(--ink3)">${labels[h.productType]||''}${h.code?' · '+h.code:''}</span></div></div><div class="r"><b class="num">${(h.amount||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span class="${(h.dailyProfit||0)>=0?'inc':'exp'}">今日 ${(h.dailyProfit||0)>=0?'+':''}${(h.dailyProfit||0).toFixed(2)}</span><div class="acts"><button onclick="openFundSheet('${h.id}')">编辑</button><button class="del" onclick="askDeleteHolding('${h.id}')">删除</button></div></div></div>`).join(''):'<div class="empty">还没有持仓，点右上「+ 添加持仓」截图识别或手动填写</div>';
+  $('#holdingGroup').innerHTML=store.holdings.length?store.holdings.map(h=>{
+    const gold=h.productType==='cmb_gold';
+    const sub=gold&&h.goldPrice
+      ? `${h.shares||0}克 · 金价${h.goldPrice.toFixed(2)} · 成本${(h.costPrice||0).toFixed(2)}`
+      : ((labels[h.productType]||'')+(h.code?' · '+h.code:''));
+    const line=gold&&h.goldPrice
+      ? `<span class="${(h.holdingProfit||0)>=0?'inc':'exp'}">持有 ${(h.holdingProfit||0)>=0?'+':''}${(h.holdingProfit||0).toFixed(2)}</span>`
+      : `<span class="${(h.dailyProfit||0)>=0?'inc':'exp'}">今日 ${(h.dailyProfit||0)>=0?'+':''}${(h.dailyProfit||0).toFixed(2)}</span>`;
+    return `<div class="mini"><div class="l"><i class="dot" style="background:${colors[h.productType]||'#145A4E'}"></i><div><b>${esc(h.name||labels[h.productType]||'持仓')}</b><span style="font-size:10px;color:var(--ink3)">${esc(sub)}</span></div></div><div class="r"><b class="num">${(h.amount||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b>${line}<div class="acts"><button onclick="openFundSheet('${h.id}')">编辑</button><button class="del" onclick="askDeleteHolding('${h.id}')">删除</button></div></div></div>`;
+  }).join(''):'<div class="empty">还没有持仓，点右上「+ 添加持仓」截图识别或手动填写</div>';
 }
 let listFilter='all';
 function renderList(){
@@ -793,7 +861,7 @@ function clearFundForm(){
   $('#fdType').value=fdType;
   ['#fdName','#fdCode','#fdAmount','#fdShares','#fdHolding','#fdDaily','#fundInput'].forEach(s=>{const el=$(s);if(el){el.value='';el.classList.remove('miss')}});
   $('#fdDelete').style.display='none';
-  $('#fundResult').style.display='none';
+  $('#fundResult').style.display='none';$('#goldCalc').style.display='none';
 }
 function openFundSheet(id){
   clearFundForm();
@@ -808,7 +876,7 @@ function openFundSheet(id){
     set('#fdName',h.name);set('#fdCode',h.code);set('#fdAmount',h.amount);set('#fdShares',h.shares);set('#fdHolding',h.holdingProfit);set('#fdDaily',h.dailyProfit);
     $('#fdResultLab').textContent='编辑持仓 · 逐项可改';
     $('#fdDelete').style.display='block';
-    $('#fundResult').style.display='block';
+    $('#fundResult').style.display='block';renderGoldCalc();
   }else{
     $('#fdTitle').textContent='添加持仓';
     $('#fdModeTabs').style.display='flex';
@@ -818,19 +886,45 @@ function openFundSheet(id){
 }
 function fillFundDemo(){$('#fundInput').value='招商中证白酒指数A\n持有金额 12,580.60\n昨日收益 +38.50\n持有收益 +1,203.20\n基金代码 161725';parseFundUI()}
 function simFundScan(){fillFundDemo();toast('模拟：快捷指令已传入整页文字并解析')}
+function renderGoldCalc(){
+  const isGold=$('#fdType').value==='cmb_gold';
+  $('#goldCalc').style.display=isGold?'block':'none';
+  $('#fdSharesLab').textContent=isGold?'持仓克数（克）':'持有份额';
+  if(!isGold)return;
+  const a=parseNum($('#fdAmount').value),s=parseNum($('#fdShares').value),p=parseNum($('#fdHolding').value);
+  const f=(v,d=2)=>v==null||!isFinite(v)?'—':v.toFixed(d);
+  if(a>0&&s>0){
+    const gp=a/s,cp=(a-(p||0))/s,pp=(p||0)/s,pr=(a-(p||0))?(p||0)/(a-(p||0)):null;
+    $('#gcPrice').textContent='¥'+f(gp)+' /克';
+    $('#gcCost').textContent='¥'+f(cp)+' /克';
+    $('#gcProfit').textContent=(pp>=0?'+':'')+'¥'+f(pp)+' /克';
+    $('#gcRate').textContent=pr==null?'—':(pr>=0?'+':'')+f(pr*100)+'%';
+  }else{
+    ['#gcPrice','#gcCost','#gcProfit','#gcRate'].forEach(id=>$(id).textContent='—');
+  }
+}
 function parseFundUI(){
   const text=$('#fundInput').value.trim();if(!text){toast('请先粘贴文字或走快捷指令');return}
   const r=parseFundFields(text);
   if(!r.name&&!r.amount){toast('未识别到有效字段，请检查文字');return}
-  fdType='bank_fund';$('#fdType').value=fdType;
+  fdType=r.productType||'bank_fund';$('#fdType').value=fdType;
   const set=(id,v,miss)=>{const el=$(id);el.value=v==null?'':v;el.classList.toggle('miss',v==null&&miss)};
-  set('#fdName',r.name,true);set('#fdCode',r.code,true);set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdDaily',r.dailyProfit,false);
+  set('#fdName',r.name,true);set('#fdCode',r.code,r.productType!=='cmb_gold');set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdDaily',r.dailyProfit,false);
   $('#fdModeTabs').style.display='flex';setFundMode('shot');
-  $('#fundResult').style.display='block';toast('已解析，请逐项核对');
+  $('#fundResult').style.display='block';renderGoldCalc();
+  toast(r.productType==='cmb_gold'?'已识别黄金持仓 · 金价与成本已核算':'已解析，请逐项核对');
 }
 function confirmFund(){
   const name=$('#fdName').value.trim()||'未命名持仓';
   const data={productType:$('#fdType').value,name,code:$('#fdCode').value.trim(),amount:parseNum($('#fdAmount').value)||0,shares:parseNum($('#fdShares').value)||0,holdingProfit:parseNum($('#fdHolding').value)||0,dailyProfit:parseNum($('#fdDaily').value)||0};
+  if(data.productType==='cmb_gold'){
+    data.code='';
+    if(data.amount>0&&data.shares>0){
+      data.goldPrice=data.amount/data.shares;
+      data.costPrice=(data.amount-data.holdingProfit)/data.shares;
+      data.profitPerGram=data.holdingProfit/data.shares;
+    }
+  }
   if(editingHoldingId){
     const h=store.holdings.find(x=>x.id===editingHoldingId);
     if(!h){toast('持仓不存在');return}
@@ -891,6 +985,7 @@ renderCats($('#manualCats'),mnCat,c=>mnCat=c);
 setShortcutKind('fund');
 $$('[data-filter]').forEach(b=>b.onclick=()=>{$$('[data-filter]').forEach(x=>x.classList.remove('on'));b.classList.add('on');listFilter=b.dataset.filter;renderList()});
 $('#s-fund').addEventListener('touchstart',()=>{}, {passive:true});
+['#fdAmount','#fdShares','#fdHolding'].forEach(s=>$(s).addEventListener('input',renderGoldCalc));
 checkShortcut();
 </script>
 </body>
