@@ -318,6 +318,7 @@ textarea:focus,input:focus{border-color:var(--brand)}
           <div class="field"><span>持仓金额</span><input type="text" id="fdAmount" inputmode="decimal"></div>
           <div class="field"><span id="fdSharesLab">持有份额</span><input type="text" id="fdShares" inputmode="decimal"></div>
           <div class="field"><span>持有收益</span><input type="text" id="fdHolding" inputmode="decimal"></div>
+          <div class="field"><span>持有收益率</span><input type="text" id="fdRate" inputmode="decimal" placeholder="如 -0.23"></div>
           <div class="field"><span>当日收益</span><input type="text" id="fdDaily" inputmode="decimal"></div>
         </div>
         <div class="card" id="goldCalc" style="display:none;padding:14px;margin-top:12px">
@@ -580,8 +581,11 @@ function findBeforeLabel(text,kws){
   }
   return undefined;
 }
-/* OCR 把 49,081.80 读成 1.081.81：出现两个及以上小数点即视为不可信 */
-function hasSuspiciousNumber(text){return /(?:^|[^\d])\d[\d,]*(?:\.\d+){2,}/.test(text)}
+/* OCR 把 49,081.80 读成 1.081.81：出现两个及以上小数点即视为不可信，返回该异常串 */
+function findSuspiciousNumber(text){
+  const m=String(text||'').match(/(?:^|[^\d])(\d[\d,]*(?:\.\d+){2,})/);
+  return m?m[1]:null;
+}
 function pickField(text,kws){return findAfter(text,kws)??findOverLabel(text,kws)??findUnderLabel(text,kws)??findBeforeLabel(text,kws)}
 function detectFundType(text){
   if(/黄金账户|黄金活期|积存金|贵金属|持仓克数|黄金\(克\)/.test(text))return 'cmb_gold';
@@ -603,13 +607,21 @@ function parseFundFields(text){
     const cc=(l.match(/[\u4e00-\u9fa5]/g)||[]).length;
     if(cc>=2&&hints.some(h=>l.includes(h))&&!/收益|金额|份额|代码|日期|市值|赎回费|风险|详情/.test(l)){name=l.replace(/\s*\d{6}.*$/,'').trim();break}
   }
-  const suspicious=hasSuspiciousNumber(text);
+  const badNum=findSuspiciousNumber(text);
+  const suspicious=!!badNum;
   let amount=pickField(text,['持仓金额','持有金额','参考市值','最新市值','市值','金额']);
   if(suspicious)amount=undefined; // 金额不可信时留空，绝不静默写入错误值
   const shares=pickField(text,['持仓克数','持有克数','克数','持有份额','持仓份额','份额']);
   const holdingProfit=pickField(text,['持仓收益','持有收益','累计收益']);
   const dailyProfit=pickField(text,['昨日收益','当日收益','日收益']);
   const holdingRate=pickField(text,['持有收益率','持仓收益率']);
+  /* 金额读错时，用「持有收益 ÷ 持有收益率」反推金额量级，仅作核对参照 */
+  let amountEstimate;
+  if(holdingProfit!=null&&holdingRate!=null&&isFinite(holdingRate)&&Math.abs(holdingRate)>0.005){
+    const p=Math.abs(holdingProfit),r=Math.abs(holdingRate)/100;
+    const lo=p/(r+0.0001)-p,hi=p/Math.max(r-0.0001,0.00001)-p;
+    if(isFinite(lo)&&isFinite(hi)&&lo>=0&&hi<1e9)amountEstimate={lo,hi,center:p/r-p};
+  }
   let goldPrice,costPrice,profitPerGram,profitRate;
   if(productType==='cmb_gold'&&amount>0&&shares>0){
     goldPrice=amount/shares;
@@ -617,7 +629,7 @@ function parseFundFields(text){
     profitPerGram=(holdingProfit||0)/shares;
     profitRate=(amount-(holdingProfit||0))?(holdingProfit||0)/(amount-(holdingProfit||0)):undefined;
   }
-  return {name,code,productType,amount,shares,holdingProfit,dailyProfit,holdingRate,goldPrice,costPrice,profitPerGram,profitRate,suspicious};
+  return {name,code,productType,amount,shares,holdingProfit,dailyProfit,holdingRate,goldPrice,costPrice,profitPerGram,profitRate,suspicious,badNum,amountEstimate};
 }
 
 /* ============ 识别层抽象（预留原生接口） ============ */
@@ -892,7 +904,7 @@ function setFundMode(m){
 function clearFundForm(){
   editingHoldingId=null;fdType='bank_fund';
   $('#fdType').value=fdType;
-  ['#fdName','#fdCode','#fdAmount','#fdShares','#fdHolding','#fdDaily','#fundInput'].forEach(s=>{const el=$(s);if(el){el.value='';el.classList.remove('miss')}});
+  ['#fdName','#fdCode','#fdAmount','#fdShares','#fdHolding','#fdRate','#fdDaily','#fundInput'].forEach(s=>{const el=$(s);if(el){el.value='';el.classList.remove('miss')}});
   $('#fdDelete').style.display='none';
   $('#ocrWarn').style.display='none';
   $('#fundResult').style.display='none';$('#goldCalc').style.display='none';
@@ -907,7 +919,7 @@ function openFundSheet(id){
     $('#fundScanArea').style.display='none';
     $('#fdType').value=h.productType||'bank_fund';
     const set=(s,v)=>{$(s).value=v==null?'':v};
-    set('#fdName',h.name);set('#fdCode',h.code);set('#fdAmount',h.amount);set('#fdShares',h.shares);set('#fdHolding',h.holdingProfit);set('#fdDaily',h.dailyProfit);
+    set('#fdName',h.name);set('#fdCode',h.code);set('#fdAmount',h.amount);set('#fdShares',h.shares);set('#fdHolding',h.holdingProfit);set('#fdRate',h.holdingRate);set('#fdDaily',h.dailyProfit);
     $('#fdResultLab').textContent='编辑持仓 · 逐项可改';
     $('#fdDelete').style.display='block';
     $('#fundResult').style.display='block';renderGoldCalc();
@@ -943,10 +955,12 @@ function parseFundUI(){
   if(!r.name&&!r.amount&&!r.holdingProfit){toast('未识别到有效字段，请检查文字');return}
   fdType=r.productType||'bank_fund';$('#fdType').value=fdType;
   const set=(id,v,miss)=>{const el=$(id);el.value=v==null?'':v;el.classList.toggle('miss',v==null&&miss)};
-  set('#fdName',r.name,true);set('#fdCode',r.code,r.productType!=='cmb_gold');set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdDaily',r.dailyProfit,false);
+  set('#fdName',r.name,true);set('#fdCode',r.code,r.productType!=='cmb_gold');set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdRate',r.holdingRate,false);set('#fdDaily',r.dailyProfit,false);
   const warn=$('#ocrWarn');
   if(r.suspicious){
-    warn.innerHTML='<b>⚠ 金额识别异常，已留空</b><br>文字里出现「1.081.81」这类多小数点数字，是截图识别把 49,081.80 读错了。请照原截图手动输入金额，其余字段可照常用。';
+    const est=r.amountEstimate;
+    const estTxt=est?('<br><span style="color:var(--ink2)">交叉校验：持有收益 '+money(Math.abs(r.holdingProfit||0))+' ÷ 收益率 '+Math.abs(r.holdingRate||0).toFixed(2)+'%，反推金额约 <b>'+money(est.lo)+' ~ '+money(est.hi)+'</b>（中心值 '+money(est.center)+'），可作手填参照</span>'):'';
+    warn.innerHTML='<b>⚠ 金额识别异常，已留空</b><br>识别到「'+esc(r.badNum||'')+'」这类多小数点数字，是截图识别把原金额读错了（小数点/逗号错位）。请照原截图手动输入金额，其余字段可照常用。'+estTxt;
     warn.style.display='flex';$('#fdAmount').classList.add('miss');
   }else{warn.style.display='none'}
   $('#fdModeTabs').style.display='flex';setFundMode('shot');
@@ -955,7 +969,9 @@ function parseFundUI(){
 }
 function confirmFund(){
   const name=$('#fdName').value.trim()||'未命名持仓';
+  const rateRaw=$('#fdRate')?parseNum($('#fdRate').value):null;
   const data={productType:$('#fdType').value,name,code:$('#fdCode').value.trim(),amount:parseNum($('#fdAmount').value)||0,shares:parseNum($('#fdShares').value)||0,holdingProfit:parseNum($('#fdHolding').value)||0,dailyProfit:parseNum($('#fdDaily').value)||0};
+  if(rateRaw!=null)data.holdingRate=rateRaw;
   if(data.productType==='cmb_gold'){
     data.code='';
     if(data.amount>0&&data.shares>0){
