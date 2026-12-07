@@ -333,9 +333,12 @@ textarea:focus,input:focus{border-color:var(--brand)}
         <div class="step"><i class="n">4</i><p>添加<b>「打开 URL」</b>，填入下方模板（把网址换成你部署的地址）</p></div>
         <div class="step"><i class="n">5</i><p>命名「识别持仓」，在 iOS 设置里加到<b>分享菜单</b></p></div>
       </div>
+      <div class="lab" style="margin-top:14px"><span>识别用途</span></div>
+      <div class="cat-pick" id="shortcutKinds" style="margin-bottom:14px"><span class="cat on" data-k="fund" onclick="setShortcutKind('fund')">持仓</span><span class="cat" data-k="expense" onclick="setShortcutKind('expense')">消费</span><span class="cat" data-k="balance" onclick="setShortcutKind('balance')">余额</span></div>
       <div class="lab"><span>URL 模板</span><span class="hint" onclick="copyUrl()">复制</span></div>
-      <div class="codeblk" id="urlTemplate">https://你的网址/?ocr=【URL编码后的文字】&amp;kind=fund</div>
+      <div class="codeblk" id="urlTemplate">https://cynthia-qin1114.github.io/jizhang.html?ocr=【URL编码后的文字】&amp;kind=fund</div>
       <div class="privacy">文字经 iOS 本地 Vision 提取后，通过网址参数传回本 App；不含账户名、余额等标识，全程无服务器</div>
+      <div class="privacy" style="background:#FCEEEC;color:var(--expense)">重要：快捷指令会在 Safari 中打开本 App。若你平时用「添加到主屏幕」的图标，两边数据不通用——建议日常统一用 Safari 打开，或先备份再切换</div>
       <div class="lab" style="margin-top:18px"><span>或手动模拟一次（验证接收机制）</span></div>
       <button class="btn ghost" onclick="simulateShortcut()">模拟快捷指令传入文字</button>
     </div>
@@ -801,7 +804,15 @@ function simulateShortcut(){
   const text='招商中证白酒指数A\n持有金额 12,580.60\n昨日收益 +38.50\n持有收益 +1,203.20\n基金代码 161725';
   window.__shortcutText=text;$('#fundInput').value=text;parseFundUI();closeSheet('s-shortcut');setTimeout(()=>openSheet('s-fund'),120);toast('模拟接收成功，字段已填好');
 }
-function copyUrl(){const u='https://你的网址/?ocr=【URL编码后的文字】&kind=fund';navigator.clipboard?.writeText(u).then(()=>toast('模板已复制，请替换网址')).catch(()=>toast('请长按手动复制'))}
+let shortcutKind='fund';
+function shortcutTemplate(kind){const base=location.origin+location.pathname;return `${base}?ocr=【URL编码后的文字】&kind=${kind||shortcutKind}`}
+function setShortcutKind(k){shortcutKind=k;$$('#shortcutKinds .cat').forEach(n=>n.classList.toggle('on',n.dataset.k===k));$('#urlTemplate').textContent=shortcutTemplate(k)}
+function copyUrl(){
+  const u=shortcutTemplate();
+  const done=()=>toast('模板已复制 · 建快捷指令时把【URL编码后的文字】换成变量');
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(u).then(done).catch(()=>toast('复制失败，请长按模板手动复制'));
+  else toast('请长按模板手动复制');
+}
 
 /* ============ 规则管理 ============ */
 function renderRules(){const el=$('#ruleList');el.innerHTML=store.rules.length?store.rules.slice().reverse().map(r=>`<div class="mini"><div class="l"><b>${esc(r.merchant)}</b></div><div class="r"><span>${esc(r.category)}</span></div></div>`).join(''):'<div class="empty">还没有学习规则，改一次分类就会记住</div>'}
@@ -815,6 +826,7 @@ function clearAll(){if(!confirm('将清空全部数据且不可恢复，确定�
 load();
 if(!localStorage.getItem(KEY)){demoData()}else{renderAll()}
 renderCats($('#manualCats'),mnCat,c=>mnCat=c);
+setShortcutKind('fund');
 $$('[data-filter]').forEach(b=>b.onclick=()=>{$$('[data-filter]').forEach(x=>x.classList.remove('on'));b.classList.add('on');listFilter=b.dataset.filter;renderList()});
 $('#s-fund').addEventListener('touchstart',()=>{}, {passive:true});
 checkShortcut();
