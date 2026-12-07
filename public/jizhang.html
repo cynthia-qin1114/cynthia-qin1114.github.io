@@ -171,7 +171,7 @@ textarea:focus,input:focus{border-color:var(--brand)}
     <div class="card total"><div class="corner"></div><div class="lab">资产总计</div><div class="amt num" id="assetTotal">¥ 0</div><div class="chg">账户余额 + 持仓市值</div></div>
     <div class="sec-t">银行与现金 <span class="more" onclick="openAccountSheet()">+ 添加账户</span></div>
     <div class="grp" id="accountGroup"></div>
-    <div class="sec-t">投资理财 <span class="more" onclick="openSheet('s-fund')">+ 添加持仓</span></div>
+    <div class="sec-t">投资理财 <span class="more" onclick="openFundSheet()">+ 添加持仓</span></div>
     <div class="grp" id="holdingGroup"></div>
     <div class="privacy">账户与持仓数据仅存本机，不上传任何服务器</div>
   </div>
@@ -293,30 +293,34 @@ textarea:focus,input:focus{border-color:var(--brand)}
 
   <!-- 基金/理财识别 -->
   <div class="sheet" id="s-fund">
-    <div class="sheet-h"><i class="grab"></i><b>截图识别持仓</b><button class="x" onclick="closeSheet('s-fund')">✕</button></div>
+    <div class="sheet-h"><i class="grab"></i><b id="fdTitle">添加持仓</b><button class="x" onclick="closeSheet('s-fund')">✕</button></div>
     <div class="sheet-b">
-      <div class="steps">
-        <div class="step"><i class="n">1</i><p>在基金 / 理财 App <b>截图持仓页</b></p></div>
-        <div class="step"><i class="n">2</i><p>截图预览点「分享」→ 选<b>「识别持仓」快捷指令</b></p></div>
-        <div class="step"><i class="n">3</i><p>自动跳回 App → <b>全部字段已填好</b>，你只需核对</p></div>
+      <div class="cat-pick" id="fdModeTabs" style="margin-bottom:14px"><span class="cat on" data-m="shot" onclick="setFundMode('shot')">截图识别</span><span class="cat" data-m="manual" onclick="setFundMode('manual')">手动填写</span></div>
+      <div id="fundScanArea">
+        <div class="steps">
+          <div class="step"><i class="n">1</i><p>在基金 / 理财 App <b>截图持仓页</b></p></div>
+          <div class="step"><i class="n">2</i><p>截图预览点「分享」→ 选<b>「识别持仓」快捷指令</b></p></div>
+          <div class="step"><i class="n">3</i><p>自动跳回 App → <b>全部字段已填好</b>，你只需核对</p></div>
+        </div>
+        <div class="big-add" onclick="simFundScan()" style="margin-bottom:14px">模拟快捷指令识别 →<br><span style="font-size:11px;font-weight:400;opacity:.85">（真实使用时由快捷指令自动触发）</span></div>
+        <div class="lab" style="margin-top:6px"><span>或粘贴整页文字</span><span class="hint" onclick="fillFundDemo()">填入示例 →</span></div>
+        <textarea id="fundInput" rows="4" placeholder="招商中证白酒指数A&#10;持有金额 12,580.60&#10;昨日收益 +38.50&#10;持有收益 +1,203.20&#10;基金代码 161725"></textarea>
+        <button class="btn" onclick="parseFundUI()">本地解析</button>
       </div>
-      <div class="big-add" onclick="simFundScan()" style="margin-bottom:14px">模拟快捷指令识别 →<br><span style="font-size:11px;font-weight:400;opacity:.85">（真实使用时由快捷指令自动触发）</span></div>
-      <div class="lab" style="margin-top:6px"><span>或粘贴整页文字</span><span class="hint" onclick="fillFundDemo()">填入示例 →</span></div>
-      <textarea id="fundInput" rows="4" placeholder="招商中证白酒指数A&#10;持有金额 12,580.60&#10;昨日收益 +38.50&#10;持有收益 +1,203.20&#10;基金代码 161725"></textarea>
-      <button class="btn" onclick="parseFundUI()">本地解析</button>
       <div id="fundResult" style="display:none">
-        <div class="lab" style="margin-top:18px"><span>识别结果 · 逐项可改</span><span class="hint">识别不到留空手填</span></div>
+        <div class="lab" style="margin-top:18px"><span id="fdResultLab">识别结果 · 逐项可改</span><span class="hint">金额可直接手填</span></div>
         <div class="card" style="padding:6px 14px">
           <div class="field"><span>产品类型</span><select id="fdType" style="padding:6px;font-size:12px;border:1px solid var(--line2);border-radius:8px;max-width:58%"><option value="bank_fund">银行基金</option><option value="bank_wealth">银行理财</option><option value="alipay_fund">支付宝板块基金</option><option value="cmb_gold">招行黄金</option></select></div>
           <div class="field"><span>名称</span><input type="text" id="fdName"></div>
           <div class="field"><span>代码</span><input type="text" id="fdCode"></div>
-          <div class="field"><span>持仓金额</span><input type="text" id="fdAmount"></div>
-          <div class="field"><span>持有份额</span><input type="text" id="fdShares"></div>
-          <div class="field"><span>持有收益</span><input type="text" id="fdHolding"></div>
-          <div class="field"><span>当日收益</span><input type="text" id="fdDaily"></div>
+          <div class="field"><span>持仓金额</span><input type="text" id="fdAmount" inputmode="decimal"></div>
+          <div class="field"><span>持有份额</span><input type="text" id="fdShares" inputmode="decimal"></div>
+          <div class="field"><span>持有收益</span><input type="text" id="fdHolding" inputmode="decimal"></div>
+          <div class="field"><span>当日收益</span><input type="text" id="fdDaily" inputmode="decimal"></div>
         </div>
         <div class="privacy">名称/代码靠内置词典匹配，不联网；数字全部本地解析</div>
         <button class="btn" onclick="confirmFund()">确认保存</button>
+        <button class="btn danger" id="fdDelete" style="display:none" onclick="askDeleteHolding()">删除此持仓</button>
       </div>
     </div>
   </div>
@@ -622,7 +626,7 @@ function renderAssets(){
   $('#accountGroup').innerHTML=store.accounts.length?store.accounts.map(a=>`<div class="mini"><div class="l"><i class="dot" style="background:${a.type==='cash'?'#4A6E9E':a.type==='deposit'?'#A8781C':'#145A4E'}"></i><b>${esc(a.name)}</b></div><div class="r"><b class="num">${(a.balance||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span>${cnDate(a.updatedAt)}</span><div class="acts"><button onclick="openBalance('${a.id}')">改余额</button><button onclick="openAccountSheet('${a.id}')">编辑</button><button class="del" onclick="askDeleteAccount('${a.id}')">删除</button></div></div></div>`).join(''):'<div class="empty">还没有账户，点右上「+ 添加账户」</div>';
   const colors={bank_fund:'#7B6BB0',bank_wealth:'#A8781C',alipay_fund:'#C04E3E',cmb_gold:'#B8912F'};
   const labels={bank_fund:'银行基金',bank_wealth:'银行理财',alipay_fund:'支付宝板块基金',cmb_gold:'招行黄金'};
-  $('#holdingGroup').innerHTML=store.holdings.length?store.holdings.map(h=>`<div class="mini"><div class="l"><i class="dot" style="background:${colors[h.productType]||'#145A4E'}"></i><div><b>${esc(h.name||labels[h.productType]||'持仓')}</b><span style="font-size:10px;color:var(--ink3)">${labels[h.productType]||''}${h.code?' · '+h.code:''}</span></div></div><div class="r"><b class="num">${(h.amount||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span class="${(h.dailyProfit||0)>=0?'inc':'exp'}">今日 ${(h.dailyProfit||0)>=0?'+':''}${(h.dailyProfit||0).toFixed(2)}</span></div></div>`).join(''):'<div class="empty">还没有持仓，点右上「+ 添加持仓」截图识别</div>';
+  $('#holdingGroup').innerHTML=store.holdings.length?store.holdings.map(h=>`<div class="mini"><div class="l"><i class="dot" style="background:${colors[h.productType]||'#145A4E'}"></i><div><b>${esc(h.name||labels[h.productType]||'持仓')}</b><span style="font-size:10px;color:var(--ink3)">${labels[h.productType]||''}${h.code?' · '+h.code:''}</span></div></div><div class="r"><b class="num">${(h.amount||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b><span class="${(h.dailyProfit||0)>=0?'inc':'exp'}">今日 ${(h.dailyProfit||0)>=0?'+':''}${(h.dailyProfit||0).toFixed(2)}</span><div class="acts"><button onclick="openFundSheet('${h.id}')">编辑</button><button class="del" onclick="askDeleteHolding('${h.id}')">删除</button></div></div></div>`).join(''):'<div class="empty">还没有持仓，点右上「+ 添加持仓」截图识别或手动填写</div>';
 }
 let listFilter='all';
 function renderList(){
@@ -718,7 +722,7 @@ function confirmBalance(){
 }
 
 /* ============ 账户 ============ */
-let acType='bank',editingAccountId=null,pendingDeleteId=null;
+let acType='bank',editingAccountId=null,pendingDeleteId=null,pendingDeleteType='account';
 function openAccountSheet(id){
   editingAccountId=id||null;
   const a=id?store.accounts.find(x=>x.id===id):null;
@@ -755,22 +759,63 @@ function askDeleteAccount(id){
   const target=id||editingAccountId;
   const a=store.accounts.find(x=>x.id===target);
   if(!a){toast('账户不存在');return}
-  pendingDeleteId=a.id;
+  pendingDeleteId=a.id;pendingDeleteType='account';
   $('#cfTitle').textContent=`删除账户「${a.name}」？`;
   $('#cfText').textContent='该账户的余额记录将从本机移除，资产总计会同步重算；流水记录不受影响。此操作不可撤销。';
   openSheet('s-confirm');
 }
 function confirmDanger(){
   if(!pendingDeleteId){closeSheet('s-confirm');return}
-  store.accounts=store.accounts.filter(x=>x.id!==pendingDeleteId);
-  if(balAccountId===pendingDeleteId)balAccountId=null;
-  pendingDeleteId=null;
-  save();renderAll();closeSheet('s-confirm');closeSheet('s-account');
-  toast('账户已删除');
+  const type=pendingDeleteType;
+  if(type==='holding'){
+    store.holdings=store.holdings.filter(x=>x.id!==pendingDeleteId);
+    if(editingHoldingId===pendingDeleteId)editingHoldingId=null;
+  }else{
+    store.accounts=store.accounts.filter(x=>x.id!==pendingDeleteId);
+    if(balAccountId===pendingDeleteId)balAccountId=null;
+  }
+  pendingDeleteId=null;pendingDeleteType='account';
+  save();renderAll();closeSheet('s-confirm');closeSheet('s-account');closeSheet('s-fund');
+  toast(type==='holding'?'持仓已删除':'账户已删除');
 }
 
 /* ============ 基金持仓 ============ */
-let fdType='bank_fund';
+let fdType='bank_fund',editingHoldingId=null,fundMode='shot';
+function setFundMode(m){
+  fundMode=m;
+  $$('#fdModeTabs .cat').forEach(n=>n.classList.toggle('on',n.dataset.m===m));
+  $('#fundScanArea').style.display=m==='shot'?'block':'none';
+  $('#fundResult').style.display=m==='manual'?'block':'none';
+  $('#fdResultLab').textContent=m==='manual'?'手动填写 · 逐项录入':'识别结果 · 逐项可改';
+}
+function clearFundForm(){
+  editingHoldingId=null;fdType='bank_fund';
+  $('#fdType').value=fdType;
+  ['#fdName','#fdCode','#fdAmount','#fdShares','#fdHolding','#fdDaily','#fundInput'].forEach(s=>{const el=$(s);if(el){el.value='';el.classList.remove('miss')}});
+  $('#fdDelete').style.display='none';
+  $('#fundResult').style.display='none';
+}
+function openFundSheet(id){
+  clearFundForm();
+  const h=id?store.holdings.find(x=>x.id===id):null;
+  if(h){
+    editingHoldingId=h.id;
+    $('#fdTitle').textContent='编辑持仓';
+    $('#fdModeTabs').style.display='none';
+    $('#fundScanArea').style.display='none';
+    $('#fdType').value=h.productType||'bank_fund';
+    const set=(s,v)=>{$(s).value=v==null?'':v};
+    set('#fdName',h.name);set('#fdCode',h.code);set('#fdAmount',h.amount);set('#fdShares',h.shares);set('#fdHolding',h.holdingProfit);set('#fdDaily',h.dailyProfit);
+    $('#fdResultLab').textContent='编辑持仓 · 逐项可改';
+    $('#fdDelete').style.display='block';
+    $('#fundResult').style.display='block';
+  }else{
+    $('#fdTitle').textContent='添加持仓';
+    $('#fdModeTabs').style.display='flex';
+    setFundMode('shot');
+  }
+  openSheet('s-fund');
+}
 function fillFundDemo(){$('#fundInput').value='招商中证白酒指数A\n持有金额 12,580.60\n昨日收益 +38.50\n持有收益 +1,203.20\n基金代码 161725';parseFundUI()}
 function simFundScan(){fillFundDemo();toast('模拟：快捷指令已传入整页文字并解析')}
 function parseFundUI(){
@@ -780,12 +825,29 @@ function parseFundUI(){
   fdType='bank_fund';$('#fdType').value=fdType;
   const set=(id,v,miss)=>{const el=$(id);el.value=v==null?'':v;el.classList.toggle('miss',v==null&&miss)};
   set('#fdName',r.name,true);set('#fdCode',r.code,true);set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdDaily',r.dailyProfit,false);
+  $('#fdModeTabs').style.display='flex';setFundMode('shot');
   $('#fundResult').style.display='block';toast('已解析，请逐项核对');
 }
 function confirmFund(){
   const name=$('#fdName').value.trim()||'未命名持仓';
-  store.holdings.push({id:uid(),productType:$('#fdType').value,name,code:$('#fdCode').value.trim(),amount:parseNum($('#fdAmount').value)||0,shares:parseNum($('#fdShares').value)||0,holdingProfit:parseNum($('#fdHolding').value)||0,dailyProfit:parseNum($('#fdDaily').value)||0,updatedAt:today()});
-  save();renderAll();closeSheet('s-fund');$('#fundResult').style.display='none';toast('持仓已保存，收益快照已记录');
+  const data={productType:$('#fdType').value,name,code:$('#fdCode').value.trim(),amount:parseNum($('#fdAmount').value)||0,shares:parseNum($('#fdShares').value)||0,holdingProfit:parseNum($('#fdHolding').value)||0,dailyProfit:parseNum($('#fdDaily').value)||0};
+  if(editingHoldingId){
+    const h=store.holdings.find(x=>x.id===editingHoldingId);
+    if(!h){toast('持仓不存在');return}
+    Object.assign(h,data,{updatedAt:today()});toast('持仓已更新');
+  }else{
+    store.holdings.push({id:uid(),...data,updatedAt:today()});toast('持仓已保存，收益快照已记录');
+  }
+  save();renderAll();closeSheet('s-fund');clearFundForm();
+}
+function askDeleteHolding(id){
+  const target=id||editingHoldingId;
+  const h=store.holdings.find(x=>x.id===target);
+  if(!h){toast('持仓不存在');return}
+  pendingDeleteId=h.id;pendingDeleteType='holding';
+  $('#cfTitle').textContent=`删除持仓「${h.name||'未命名'}」？`;
+  $('#cfText').textContent='该持仓的金额与收益记录将从本机移除，资产总计会同步重算；此操作不可撤销。';
+  openSheet('s-confirm');
 }
 
 /* ============ 快捷指令接收 ============ */
@@ -794,7 +856,7 @@ function checkShortcut(){
   if(ocr&&kind){
     window.__shortcutText=ocr;
     history.replaceState(null,'',location.pathname);
-    if(kind==='fund'){parseFundUI.call(null);$('#fundInput').value=ocr;parseFundUI();setTimeout(()=>openSheet('s-fund'),100)}
+    if(kind==='fund'){openFundSheet();$('#fundInput').value=ocr;parseFundUI();setTimeout(()=>openSheet('s-fund'),100)}
     else if(kind==='expense'){$('#smsInput').value=ocr;parseExpenseUI();setTimeout(()=>openSheet('s-record'),100)}
     else if(kind==='balance'){$('#balInput').value=ocr;parseBalanceUI();setTimeout(()=>openBalance(null,true),100)}
     toast('已接收快捷指令识别的文字');
@@ -802,7 +864,7 @@ function checkShortcut(){
 }
 function simulateShortcut(){
   const text='招商中证白酒指数A\n持有金额 12,580.60\n昨日收益 +38.50\n持有收益 +1,203.20\n基金代码 161725';
-  window.__shortcutText=text;$('#fundInput').value=text;parseFundUI();closeSheet('s-shortcut');setTimeout(()=>openSheet('s-fund'),120);toast('模拟接收成功，字段已填好');
+  window.__shortcutText=text;openFundSheet();$('#fundInput').value=text;parseFundUI();closeSheet('s-shortcut');setTimeout(()=>openSheet('s-fund'),120);toast('模拟接收成功，字段已填好');
 }
 let shortcutKind='fund';
 function shortcutTemplate(kind){const base=location.origin+location.pathname;return `${base}?ocr=【URL编码后的文字】&kind=${kind||shortcutKind}`}
