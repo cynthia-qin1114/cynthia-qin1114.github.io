@@ -107,6 +107,7 @@ textarea:focus,input:focus{border-color:var(--brand)}
 .cat-pick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .cat{border:1px solid var(--line2);border-radius:20px;padding:7px 13px;font-size:11.5px;background:var(--surface);cursor:pointer;color:var(--ink2)}
 .cat.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.warn{display:flex;align-items:flex-start;gap:8px;background:#FCEEEC;color:var(--expense);border:1px solid #F5C4B3;border-radius:10px;padding:11px 12px;font-size:11px;margin-top:14px;line-height:1.6}
 .privacy{display:flex;align-items:center;gap:8px;background:var(--brandSoft);color:var(--brand2);border-radius:10px;padding:10px 12px;font-size:10.5px;margin-top:14px;line-height:1.5}
 .big-add{background:var(--brand);color:#fff;border-radius:var(--r);padding:16px;text-align:center;font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 10px 24px -12px rgba(20,90,78,.6);line-height:1.5}
 .grp{margin-bottom:16px}
@@ -308,6 +309,7 @@ textarea:focus,input:focus{border-color:var(--brand)}
         <button class="btn" onclick="parseFundUI()">本地解析</button>
       </div>
       <div id="fundResult" style="display:none">
+        <div class="warn" id="ocrWarn" style="display:none"></div>
         <div class="lab" style="margin-top:18px"><span id="fdResultLab">识别结果 · 逐项可改</span><span class="hint">金额可直接手填</span></div>
         <div class="card" style="padding:6px 14px">
           <div class="field"><span>产品类型</span><select id="fdType" onchange="renderGoldCalc()" style="padding:6px;font-size:12px;border:1px solid var(--line2);border-radius:8px;max-width:58%"><option value="bank_fund">银行基金</option><option value="bank_wealth">银行理财</option><option value="alipay_fund">支付宝板块基金</option><option value="cmb_gold">招行黄金</option></select></div>
@@ -513,7 +515,7 @@ function parseMerchant(text){
   return '未知商户';
 }
 function findAfter(text,kws){
-  for(const kw of kws){const re=new RegExp(kw+'\\s*(?:\\([^)]*\\))?[ \t]*[：:]?[ \t]*([+-]?[\\d,]+(?:\\.\\d+)?)');const m=text.match(re);if(m)return parseNum(m[1])}
+  for(const kw of kws){const re=new RegExp(kw+'[ \\t]*(?:\\([^)]*\\))?[ \\t]*[：:]?[ \\t]*([+-]?[\\d,]+(?:\\.\\d+)?)');const m=text.match(re);if(m)return parseNum(m[1])}
   return undefined;
 }
 /* 招行黄金页是「数字行在上、标签行在下」的三列布局，按列位对齐 */
@@ -542,6 +544,32 @@ function findUnderLabel(text,kws){
   }
   return undefined;
 }
+/* 蚂蚁基金详情页：标签行在上、数字行在下，按列位对齐（含百分比） */
+function findOverLabel(text,kws){
+  const lines=text.split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
+  const isNumLine=s=>/^[+-]?[\d,]+(?:\.\d+)?%?(?:[ \t]+[+-]?[\d,]+(?:\.\d+)?%?)*[ \t]*(?:元|克)?$/.test(s);
+  const isLabelLine=s=>!isNumLine(s)&&/[\u4e00-\u9fa5]/.test(s)&&s.length<=16&&!/[：:]/.test(s);
+  for(let i=0;i<lines.length-1;i++){
+    if(!isLabelLine(lines[i]))continue;
+    let end=i;while(end+1<lines.length&&isLabelLine(lines[end+1]))end++;
+    const block=lines.slice(i,end+1);
+    let bi=-1,col=0;
+    for(let b=0;b<block.length;b++){
+      const labels=[...block[b].matchAll(/([\u4e00-\u9fa5]+)/g)].map(m=>m[1]);
+      const c=labels.findIndex(l=>kws.some(k=>l.indexOf(k)>=0));
+      if(c>=0){bi=b;col=c;break}
+    }
+    if(bi<0)continue;
+    let stop=end+1;while(stop<lines.length&&isNumLine(lines[stop]))stop++;
+    const nums=[];
+    for(let j=end+1;j<stop;j++)nums.push(...[...lines[j].matchAll(/([+-]?[\d,]+(?:\.\d+)?%?)/g)].map(m=>parseNum(m[1])));
+    if(!nums.length)continue;
+    const idx=bi+col;
+    if(idx<nums.length)return nums[idx];
+    if(nums.length===1)return nums[0];
+  }
+  return undefined;
+}
 /* 同一行且数字在前、标签在后，如「2,416.18 持仓金额(元)」 */
 function findBeforeLabel(text,kws){
   for(const l of text.split(/[\n\r]+/)){
@@ -552,10 +580,12 @@ function findBeforeLabel(text,kws){
   }
   return undefined;
 }
-function pickField(text,kws){return findAfter(text,kws)??findUnderLabel(text,kws)??findBeforeLabel(text,kws)}
+/* OCR 把 49,081.80 读成 1.081.81：出现两个及以上小数点即视为不可信 */
+function hasSuspiciousNumber(text){return /(?:^|[^\d])\d[\d,]*(?:\.\d+){2,}/.test(text)}
+function pickField(text,kws){return findAfter(text,kws)??findOverLabel(text,kws)??findUnderLabel(text,kws)??findBeforeLabel(text,kws)}
 function detectFundType(text){
   if(/黄金账户|黄金活期|积存金|贵金属|持仓克数|黄金\(克\)/.test(text))return 'cmb_gold';
-  if(/支付宝|蚂蚁财富|余额宝/.test(text))return 'alipay_fund';
+  if(/支付宝|蚂蚁基金|蚂蚁财富|余额宝/.test(text))return 'alipay_fund';
   if(/银行理财/.test(text)||(/理财/.test(text)&&!/基金/.test(text)))return 'bank_wealth';
   return 'bank_fund';
 }
@@ -567,16 +597,19 @@ function parseFundFields(text){
   let code=codeM?codeM[1]:undefined;
   if(code&&/^(19|20)\d{4}$/.test(code))code=undefined;
   if(productType==='cmb_gold')code=undefined; // 黄金账户无产品代码
-  const hints=['基金','指数','混合','股票','债券','联接','ETF','精选','成长','价值','白酒','医药','消费','科技','新能源','半导体','沪深','中证','创业板','招商','易方达','天弘','广发','富国','南方','嘉实','华夏','汇添富','博时','工银','兴全','中欧','景顺','银华','鹏华','国泰','黄金'];
+  const hints=['基金','指数','混合','股票','债券','债劵','短债','联接','ETF','精选','成长','价值','白酒','医药','消费','科技','新能源','半导体','沪深','中证','创业板','招商','长城','易方达','天弘','广发','富国','南方','嘉实','华夏','汇添富','博时','工银','兴全','中欧','景顺','银华','鹏华','国泰','黄金'];
   let name;
   for(const l of lines){
     const cc=(l.match(/[\u4e00-\u9fa5]/g)||[]).length;
-    if(cc>=2&&hints.some(h=>l.includes(h))&&!/收益|金额|份额|代码|日期|市值/.test(l)){name=l.replace(/\s*\d{6}.*$/,'').trim();break}
+    if(cc>=2&&hints.some(h=>l.includes(h))&&!/收益|金额|份额|代码|日期|市值|赎回费|风险|详情/.test(l)){name=l.replace(/\s*\d{6}.*$/,'').trim();break}
   }
-  const amount=pickField(text,['持仓金额','持有金额','参考市值','最新市值','市值','金额']);
+  const suspicious=hasSuspiciousNumber(text);
+  let amount=pickField(text,['持仓金额','持有金额','参考市值','最新市值','市值','金额']);
+  if(suspicious)amount=undefined; // 金额不可信时留空，绝不静默写入错误值
   const shares=pickField(text,['持仓克数','持有克数','克数','持有份额','持仓份额','份额']);
   const holdingProfit=pickField(text,['持仓收益','持有收益','累计收益']);
   const dailyProfit=pickField(text,['昨日收益','当日收益','日收益']);
+  const holdingRate=pickField(text,['持有收益率','持仓收益率']);
   let goldPrice,costPrice,profitPerGram,profitRate;
   if(productType==='cmb_gold'&&amount>0&&shares>0){
     goldPrice=amount/shares;
@@ -584,7 +617,7 @@ function parseFundFields(text){
     profitPerGram=(holdingProfit||0)/shares;
     profitRate=(amount-(holdingProfit||0))?(holdingProfit||0)/(amount-(holdingProfit||0)):undefined;
   }
-  return {name,code,productType,amount,shares,holdingProfit,dailyProfit,goldPrice,costPrice,profitPerGram,profitRate};
+  return {name,code,productType,amount,shares,holdingProfit,dailyProfit,holdingRate,goldPrice,costPrice,profitPerGram,profitRate,suspicious};
 }
 
 /* ============ 识别层抽象（预留原生接口） ============ */
@@ -861,6 +894,7 @@ function clearFundForm(){
   $('#fdType').value=fdType;
   ['#fdName','#fdCode','#fdAmount','#fdShares','#fdHolding','#fdDaily','#fundInput'].forEach(s=>{const el=$(s);if(el){el.value='';el.classList.remove('miss')}});
   $('#fdDelete').style.display='none';
+  $('#ocrWarn').style.display='none';
   $('#fundResult').style.display='none';$('#goldCalc').style.display='none';
 }
 function openFundSheet(id){
@@ -906,13 +940,18 @@ function renderGoldCalc(){
 function parseFundUI(){
   const text=$('#fundInput').value.trim();if(!text){toast('请先粘贴文字或走快捷指令');return}
   const r=parseFundFields(text);
-  if(!r.name&&!r.amount){toast('未识别到有效字段，请检查文字');return}
+  if(!r.name&&!r.amount&&!r.holdingProfit){toast('未识别到有效字段，请检查文字');return}
   fdType=r.productType||'bank_fund';$('#fdType').value=fdType;
   const set=(id,v,miss)=>{const el=$(id);el.value=v==null?'':v;el.classList.toggle('miss',v==null&&miss)};
   set('#fdName',r.name,true);set('#fdCode',r.code,r.productType!=='cmb_gold');set('#fdAmount',r.amount,true);set('#fdShares',r.shares,false);set('#fdHolding',r.holdingProfit,false);set('#fdDaily',r.dailyProfit,false);
+  const warn=$('#ocrWarn');
+  if(r.suspicious){
+    warn.innerHTML='<b>⚠ 金额识别异常，已留空</b><br>文字里出现「1.081.81」这类多小数点数字，是截图识别把 49,081.80 读错了。请照原截图手动输入金额，其余字段可照常用。';
+    warn.style.display='flex';$('#fdAmount').classList.add('miss');
+  }else{warn.style.display='none'}
   $('#fdModeTabs').style.display='flex';setFundMode('shot');
   $('#fundResult').style.display='block';renderGoldCalc();
-  toast(r.productType==='cmb_gold'?'已识别黄金持仓 · 金价与成本已核算':'已解析，请逐项核对');
+  toast(r.suspicious?'金额识别异常，已留空请手填':(r.productType==='cmb_gold'?'已识别黄金持仓 · 金价与成本已核算':'已解析，请逐项核对'));
 }
 function confirmFund(){
   const name=$('#fdName').value.trim()||'未命名持仓';
